@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="utf-8">
+    <link rel="icon" type="image/png" href="{{ asset('SPONSORFLOW.png') }}">
     <title>Sponsorship Summary Report</title>
     <style>
         body {
