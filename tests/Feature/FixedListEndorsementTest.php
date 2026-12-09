@@ -94,6 +94,7 @@ class FixedListEndorsementTest extends TestCase
             if ($case === 'wrong course') $list->sponsorshipProgram->update(['target_course' => $valid->studentProfile->course]);
             if ($case === 'wrong campus') {
                 $valid->studentProfile->update(['campus' => 'Main']);
+                $invalid->studentProfile->update(['campus' => 'Baganga']);
                 $list->sponsorshipProgram->update(['eligible_campuses' => ['Main']]);
             }
             if ($case === 'wrong year') {

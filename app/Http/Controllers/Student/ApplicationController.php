@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Student;
 
 use App\Enums\ApplicationStatus;
 use App\Enums\DocumentType;
+use App\Enums\ProgramStatus;
 use App\Http\Controllers\Concerns\ResolvesModuleContext;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\StoreApplicationRequest;
@@ -27,27 +28,89 @@ class ApplicationController extends Controller
     public function programs(Request $request): View
     {
         $profile = $this->studentProfile($request, required: false);
+        $profile?->loadMissing(['sleFheVerification', 'sleFheRequest']);
+        $isVerified = $profile?->isSleFheVerified() ?? false;
 
-        if ($profile?->isSleFheVerified()) {
-            $query = SponsorshipProgram::query()->open()->with(['sponsor', 'academicPrograms']);
+        $query = SponsorshipProgram::query()
+            ->whereIn('status', [ProgramStatus::Open->value, ProgramStatus::Closed->value])
+            ->where(fn ($query) => $query->whereNull('end_date')->orWhereDate('end_date', '>=', today()))
+            ->with(['sponsor', 'academicPrograms']);
 
-            if ($request->filled('q')) {
-                $search = $request->input('q');
-                $query->where(function ($query) use ($search): void {
-                    $query->where('program_name', 'like', "%{$search}%")
-                        ->orWhereHas('sponsor', function ($sponsorQuery) use ($search): void {
-                            $sponsorQuery->where('company_organization_name', 'like', "%{$search}%");
-                        });
-                });
+        if ($request->filled('q')) {
+            $search = $request->input('q');
+            $query->where(function ($query) use ($search): void {
+                $query->where('program_name', 'like', "%{$search}%")
+                    ->orWhereHas('sponsor', function ($sponsorQuery) use ($search): void {
+                        $sponsorQuery->where('company_organization_name', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($request->filled('category')) {
+            $query->where('category', $request->input('category'));
+        }
+
+        $programs = $query->latest()->get();
+        $programIds = $programs->modelKeys();
+
+        // Provide each card its slot count from one aggregate query instead of
+        // letting the available-slots accessor issue one count query per card.
+        $slotCounts = collect();
+        if ($programIds !== []) {
+            $slotCounts = Application::query()
+                ->whereIn('sponsorship_program_id', $programIds)
+                ->select('sponsorship_program_id')
+                ->selectRaw('COUNT(DISTINCT CASE WHEN status = ? THEN student_profile_id END) AS approved_count', [ApplicationStatus::Approved->value])
+                ->selectRaw('COUNT(DISTINCT CASE WHEN status IN (?, ?) OR (status = ? AND approved_at IS NOT NULL) THEN student_profile_id END) AS previously_approved_count', [
+                    ApplicationStatus::Approved->value,
+                    ApplicationStatus::Ongoing->value,
+                    ApplicationStatus::Expired->value,
+                ])
+                ->groupBy('sponsorship_program_id')
+                ->get()
+                ->keyBy('sponsorship_program_id');
+
+            foreach ($programs as $program) {
+                $counts = $slotCounts->get($program->id);
+                $program->setAttribute(
+                    'approved_count',
+                    (int) ($program->status === ProgramStatus::Open
+                        ? ($counts?->approved_count ?? 0)
+                        : ($counts?->previously_approved_count ?? 0)),
+                );
             }
+        }
 
-            if ($request->filled('category')) {
-                $query->where('category', $request->input('category'));
+        $blockingApplications = collect();
+        $rejectedProgramIds = [];
+        $eligibilityAssessments = [];
+        if ($profile !== null && $programIds !== []) {
+            $blockingStatuses = [
+                ApplicationStatus::Pending->value,
+                ApplicationStatus::Verified->value,
+                ApplicationStatus::Approved->value,
+                ApplicationStatus::Ongoing->value,
+                ApplicationStatus::ResubmissionRequested->value,
+            ];
+            $blockingApplications = $profile->applications()
+                ->whereIn('sponsorship_program_id', $programIds)
+                ->whereIn('status', $blockingStatuses)
+                ->latest()
+                ->get()
+                ->unique('sponsorship_program_id')
+                ->keyBy('sponsorship_program_id');
+
+            $rejectedProgramIds = $profile->applications()
+                ->whereIn('sponsorship_program_id', $programIds)
+                ->whereIn('status', [ApplicationStatus::Rejected->value, 'rejected', 'REJECTED'])
+                ->distinct()
+                ->pluck('sponsorship_program_id')
+                ->mapWithKeys(fn ($id) => [(int) $id => true])
+                ->all();
+
+            foreach ($programs as $program) {
+                $eligibilityAssessments[$program->id] = $program->assessStudentEligibility($profile, $isVerified);
             }
-
-            $programs = $query->latest()->get();
-        } else {
-            $programs = collect();
         }
 
         $hasActiveGrant = $profile?->hasActiveSponsorship() ?? false;
@@ -57,6 +120,10 @@ class ApplicationController extends Controller
             'profile' => $profile,
             'programs' => $programs,
             'hasActiveSponsorship' => $hasActiveGrant,
+            'isVerified' => $isVerified,
+            'blockingApplications' => $blockingApplications,
+            'rejectedProgramIds' => $rejectedProgramIds,
+            'eligibilityAssessments' => $eligibilityAssessments,
         ]);
     }
 
@@ -67,6 +134,8 @@ class ApplicationController extends Controller
         if ($profile === null || ! $profile->isSleFheVerified()) {
             return response()->json([
                 'is_eligible' => false,
+                'status' => 'evidence_required',
+                'can_continue' => false,
                 'reasons' => ['Complete SLE-FHE verification before applying.'],
             ]);
         }
@@ -74,16 +143,14 @@ class ApplicationController extends Controller
         if ($sponsorshipProgram->hasRejectedApplicationForStudent($profile->id)) {
             return response()->json([
                 'is_eligible' => false,
+                'status' => 'ineligible',
+                'can_continue' => false,
                 'reasons' => ['You cannot re-apply to this sponsorship program as your previous application was rejected.'],
             ]);
         }
 
-        $eligibility = $sponsorshipProgram->checkEligibility($profile);
-
-        return response()->json([
-            'is_eligible' => $eligibility['is_eligible'],
-            'reasons' => $eligibility['reasons'],
-        ]);
+        $profile->loadMissing(['sleFheVerification', 'sleFheRequest']);
+        return response()->json($sponsorshipProgram->assessStudentEligibility($profile, true));
     }
 
     public function create(Request $request, string $id): View|RedirectResponse
@@ -129,24 +196,40 @@ class ApplicationController extends Controller
                 ->with('error', 'You already have an active or pending sponsorship application.');
         }
 
-        $eligibility = $program->checkEligibility($profile);
-
-        if (! $eligibility['is_eligible']) {
+        if (! $program->isOpen() || $program->available_slots < 1) {
             return redirect()
                 ->route('student.programs.index')
-                ->with('error', $eligibility['reasons'][0]);
+                ->with('error', 'This sponsorship program is closed or has no remaining slots.');
+        }
+
+        $profile->loadMissing(['sleFheVerification', 'sleFheRequest']);
+        $eligibility = $program->assessStudentEligibility($profile, true);
+
+        if ($eligibility['status'] === 'ineligible') {
+            return redirect()
+                ->route('student.programs.index')
+                ->with('error', $eligibility['reasons'][0] ?? 'Your verified profile does not meet this program’s requirements.');
+        }
+
+        if ($eligibility['profile_evidence'] !== []) {
+            return redirect()
+                ->route('student.sle-fhe')
+                ->with('error', 'Your verified profile needs review before applying: '.$eligibility['profile_evidence'][0]);
         }
 
         $program->load('sponsor');
 
         $programRequiresRural = filled($program->address_requirement)
             && str_contains(strtolower($program->address_requirement), 'rural');
+        $programRequiresUrban = filled($program->address_requirement)
+            && str_contains(strtolower($program->address_requirement), 'urban');
 
         return view('student.applications.create', [
             'user' => $this->actor($request),
             'profile' => $profile,
             'program' => $program,
             'programRequiresRural' => $programRequiresRural,
+            'programRequiresUrban' => $programRequiresUrban,
         ]);
     }
 
@@ -253,12 +336,24 @@ class ApplicationController extends Controller
                 ->withInput();
         }
 
-        $eligibility = $program->checkEligibility($profile);
+        $program->loadMissing('academicPrograms');
+        $profile->loadMissing(['sleFheVerification', 'sleFheRequest']);
+        if (! $program->isOpen() || $program->available_slots < 1) {
+            return back()->withErrors(['application' => 'This sponsorship program is closed or has no remaining slots.'])->withInput();
+        }
 
-        if (! $eligibility['is_eligible']) {
+        $eligibility = $program->assessStudentEligibility($profile, true);
+
+        if ($eligibility['status'] === 'ineligible') {
             return redirect()
                 ->route('student.programs.index')
-                ->with('error', $eligibility['reasons'][0]);
+                ->with('error', $eligibility['reasons'][0] ?? 'Your verified profile does not meet this program’s requirements.');
+        }
+
+        if ($eligibility['profile_evidence'] !== []) {
+            return redirect()
+                ->route('student.sle-fhe')
+                ->withErrors(['application' => $eligibility['profile_evidence'][0]]);
         }
 
         $eligibilityErrors = $program->eligibilityErrors(
@@ -279,6 +374,8 @@ class ApplicationController extends Controller
                 // both pass the duplicate checks and create competing applications.
                 $lockedProfile = StudentProfile::query()->lockForUpdate()->findOrFail($profile->id);
                 $lockedProgram = SponsorshipProgram::query()->findOrFail($program->id);
+                $lockedProgram->load('academicPrograms');
+                $lockedProfile->loadMissing(['sleFheVerification', 'sleFheRequest']);
 
                 if ($lockedProgram->isApplicationClosed()) {
                     throw ValidationException::withMessages([
@@ -304,11 +401,23 @@ class ApplicationController extends Controller
                     ]);
                 }
 
-                $eligibility = $lockedProgram->checkEligibility($lockedProfile);
-
-                if (! $eligibility['is_eligible']) {
+                if (! $lockedProgram->isOpen() || $lockedProgram->available_slots < 1) {
                     throw ValidationException::withMessages([
-                        'application' => $eligibility['reasons'][0],
+                        'application' => 'This sponsorship program is closed or has no remaining slots.',
+                    ]);
+                }
+
+                $eligibility = $lockedProgram->assessStudentEligibility($lockedProfile, $lockedProfile->isSleFheVerified());
+
+                if ($eligibility['status'] === 'ineligible') {
+                    throw ValidationException::withMessages([
+                        'application' => $eligibility['reasons'][0] ?? 'Your verified profile does not meet this program’s requirements.',
+                    ]);
+                }
+
+                if ($eligibility['profile_evidence'] !== []) {
+                    throw ValidationException::withMessages([
+                        'application' => $eligibility['profile_evidence'][0],
                     ]);
                 }
 

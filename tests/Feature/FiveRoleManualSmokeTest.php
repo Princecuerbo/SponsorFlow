@@ -303,6 +303,11 @@ class FiveRoleManualSmokeTest extends TestCase
 
         $approval = $batch->currentApproval();
         $this->assertNotNull($approval);
+        $this->assertTrue($approval->isPending());
+        $this->assertNotEmpty($approval->approval_document_path);
+        $this->assertSame($this->sponsorUser->id, $approval->uploaded_by_sponsor_id);
+        $this->assertSame($approval->id, $batch->fresh()->currentApproval()?->id);
+        Storage::disk('local')->assertExists($approval->approval_document_path);
         $this->actingAs($this->sponsorUser)
             ->patch(route('sponsor.approvals.confirm', $batch), [
                 'approval_id' => $approval->id,

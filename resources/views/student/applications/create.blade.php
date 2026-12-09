@@ -294,6 +294,7 @@
         $allowedCampuses = (array) ($program->eligible_campuses ?? []);
         $allowedCampusesNote = $allowedCampuses ? ' (' . implode(', ', $allowedCampuses) . ')' : '';
         $campusRestricted = $allowedCampuses !== []
+            && filled($profile->campus)
             && ! in_array($profile->campus, $allowedCampuses, true);
         $submissionLocked = $campusRestricted;
 
@@ -368,7 +369,9 @@
             @csrf
             <input type="hidden" name="sponsorship_program_id" value="{{ $program->id }}">
             <input type="hidden" name="address_submitted" value="{{ $profile->full_address }}">
-            <input type="hidden" name="is_rural_submitted" value="{{ $programRequiresRural ? 1 : 0 }}">
+            @if (!$programRequiresRural && !$programRequiresUrban)
+                <input type="hidden" name="is_rural_submitted" value="0">
+            @endif
 
             <div class="col-lg-8">
 
@@ -454,6 +457,26 @@
                                 <input type="text" class="form-control sf-readonly-field" value="{{ $profile->full_address ?: '—' }}" disabled aria-label="Current Address (read-only)">
                                 <div class="form-text">Verified residential address from your SLE-FHE profile.</div>
                             </div>
+                            @if ($programRequiresRural || $programRequiresUrban)
+                                <div class="col-12">
+                                    <label for="is_rural_submitted" class="form-label small text-secondary">
+                                        Residential Area Type <span class="text-danger">*</span>
+                                    </label>
+                                    <select name="is_rural_submitted" id="is_rural_submitted" required
+                                        class="form-select @error('is_rural_submitted') is-invalid @enderror"
+                                        aria-describedby="residential-area-help">
+                                        <option value="">Select rural or urban</option>
+                                        <option value="1" @selected((string) old('is_rural_submitted') === '1')>Rural</option>
+                                        <option value="0" @selected((string) old('is_rural_submitted') === '0')>Urban</option>
+                                    </select>
+                                    <div class="form-text" id="residential-area-help">
+                                        Select the area type for your verified address. FASSG reviews this information and any supporting documents.
+                                    </div>
+                                    @error('is_rural_submitted')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+                            @endif
                         </div>
                     </div>
                 </div>

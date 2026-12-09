@@ -82,6 +82,7 @@ class StoreApplicationRequest extends FormRequest
             'employee_name' => 'Relative Employee Name',
             'employee_id_number' => 'Employee ID Number',
             'employee_relationship' => 'Relationship to Employee',
+            'is_rural_submitted' => 'Residential Area Type',
         ];
     }
 
@@ -90,8 +91,11 @@ class StoreApplicationRequest extends FormRequest
         $this->merge([
             'current_gpa' => $this->input('current_gpa', $this->input('gpa_submitted')),
             'current_address' => $this->input('current_address', $this->input('address_submitted')),
-            'is_rural_submitted' => $this->boolean('is_rural_submitted'),
         ]);
+
+        if ($this->has('is_rural_submitted') && $this->input('is_rural_submitted') !== '') {
+            $this->merge(['is_rural_submitted' => $this->boolean('is_rural_submitted')]);
+        }
 
         if (! $this->hasFile('grade_slip') && $this->hasFile('certificate_of_grades')) {
             $this->files->set('grade_slip', $this->file('certificate_of_grades'));

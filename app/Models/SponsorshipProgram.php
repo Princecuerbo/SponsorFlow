@@ -407,16 +407,18 @@ class SponsorshipProgram extends Model
      *
      * @return array{is_eligible: bool, reasons: list<string>}
      */
-    public function checkEligibility(StudentProfile $profile): array
+    public function checkEligibility(StudentProfile $profile, bool $includeAvailability = true): array
     {
         $reasons = [];
 
-        if (! $this->isOpen()) {
-            $reasons[] = 'This sponsorship program is not open for applications.';
-        }
+        if ($includeAvailability) {
+            if (! $this->isOpen()) {
+                $reasons[] = 'This sponsorship program is not open for applications.';
+            }
 
-        if ($this->available_slots < 1) {
-            $reasons[] = 'This sponsorship program has no remaining slots.';
+            if ($this->available_slots < 1) {
+                $reasons[] = 'This sponsorship program has no remaining slots.';
+            }
         }
 
         if (! $this->courseIsEligibleFor($profile)) {
@@ -434,14 +436,14 @@ class SponsorshipProgram extends Model
 
         $eligibleCampuses = (array) ($this->eligible_campuses ?? []);
 
-        if ($eligibleCampuses !== [] && ! in_array($profile->campus, $eligibleCampuses, true)) {
+        if ($eligibleCampuses !== [] && filled($profile->campus) && ! in_array($profile->campus, $eligibleCampuses, true)) {
             $reasons[] = 'Your registered campus ('.($profile->campus ?? 'Not Assigned').') is not eligible for this sponsorship program.';
         }
 
         if (filled($this->address_requirement)) {
             $requirement = strtolower((string) $this->address_requirement);
 
-            $location = strtolower(trim((string) $profile->full_address));
+            $location = strtolower(trim((string) $profile->sleFheVerification?->verified_address));
 
             if (str_contains($requirement, 'davao oriental') && ! str_contains($location, 'davao oriental')) {
                 $reasons[] = 'Your address does not meet the program location requirement.';
@@ -471,6 +473,109 @@ class SponsorshipProgram extends Model
     }
 
     /**
+     * Assess verified profile requirements without treating information that
+     * belongs in the application form as a confirmed eligibility failure.
+     * Program availability is reported separately by the opportunities page.
+     *
+     * @return array{status: 'eligible'|'ineligible'|'evidence_required', reasons: list<string>, profile_evidence: list<string>, application_evidence: list<string>, can_continue: bool, is_eligible: bool}
+     */
+    public function assessStudentEligibility(StudentProfile $profile, bool $sleFheVerified): array
+    {
+        if (! $sleFheVerified) {
+            return [
+                'status' => 'evidence_required',
+                'reasons' => ['Complete SLE-FHE verification before applying.'],
+                'profile_evidence' => ['Complete SLE-FHE verification before applying.'],
+                'application_evidence' => [],
+                'can_continue' => false,
+                'is_eligible' => false,
+            ];
+        }
+
+        $profileEvidence = [];
+        $profileEvidenceReasons = [];
+        $hasCourseRestriction = $this->academicPrograms->isNotEmpty() || filled($this->target_course);
+
+        if ($hasCourseRestriction && blank($profile->academic_program_id) && blank($profile->course)) {
+            $profileEvidence[] = 'Your academic program is missing from the verified profile.';
+            $profileEvidenceReasons[] = 'Your course is not eligible for this program.';
+        }
+
+        if (! empty($this->eligible_year_levels) && $profile->year_level === null) {
+            $profileEvidence[] = 'Your year level is missing from the verified profile.';
+        }
+
+        $eligibleCampuses = (array) ($this->eligible_campuses ?? []);
+        if ($eligibleCampuses !== [] && blank($profile->campus)) {
+            $profileEvidence[] = 'Your campus is missing from the verified profile.';
+            $profileEvidenceReasons[] = 'Your registered campus (Not Assigned) is not eligible for this sponsorship program.';
+        }
+
+        $verifiedAddress = trim((string) $profile->sleFheVerification?->verified_address);
+        $hasLocationRestriction = filled($this->address_requirement)
+            || filled($this->target_province)
+            || filled($this->target_municipality);
+        [$studentProvince, $studentMunicipality] = $this->studentLocationComponents($profile);
+
+        if ($hasLocationRestriction && $verifiedAddress === '') {
+            $profileEvidence[] = 'Your verified residential address is missing from the SLE-FHE profile.';
+            $profileEvidenceReasons[] = 'Your address does not meet the program location requirement.';
+            $profileEvidenceReasons[] = 'Provide your residential address to verify the program location requirement.';
+            $profileEvidenceReasons[] = 'This program is limited to applicants residing in '.$this->target_province.'.';
+            $profileEvidenceReasons[] = 'This program is limited to applicants residing in '.$this->target_municipality.'.';
+        } elseif (filled($this->target_province) && blank($studentProvince)) {
+            $profileEvidence[] = 'The province in your verified address could not be confirmed. Ask FASSG to review your profile.';
+            $profileEvidenceReasons[] = 'This program is limited to applicants residing in '.$this->target_province.'.';
+        } elseif (filled($this->target_municipality) && blank($studentMunicipality)) {
+            $profileEvidence[] = 'The municipality in your verified address could not be confirmed. Ask FASSG to review your profile.';
+            $profileEvidenceReasons[] = 'This program is limited to applicants residing in '.$this->target_municipality.'.';
+        }
+
+        if (! $profile->hasCompleteIdentity()) {
+            $profileEvidence[] = 'Your student ID, academic program, or year level is missing from the verified profile.';
+        }
+
+        $assessment = $this->checkEligibility($profile, includeAvailability: false);
+        $reasons = array_values(array_filter(
+            $assessment['reasons'],
+            static fn (string $reason): bool => ! in_array($reason, $profileEvidenceReasons, true),
+        ));
+
+        $applicationEvidence = [];
+        if ($this->min_gpa !== null) {
+            $applicationEvidence[] = 'Enter your current GPA in the application form; it will be checked against the program requirement.';
+        }
+        $requiredDocuments = array_values(array_filter((array) ($this->required_documents ?? []), 'filled'));
+        if ($requiredDocuments !== []) {
+            $applicationEvidence[] = 'Upload the required documents: '.implode(', ', $requiredDocuments).'.';
+        }
+        if ($this->requiresBeneficiaryRelationshipEvidence()) {
+            $applicationEvidence[] = 'Provide the required employee relationship details and supporting evidence in the application form.';
+        }
+        $addressRequirement = strtolower((string) $this->address_requirement);
+        if (str_contains($addressRequirement, 'rural') || str_contains($addressRequirement, 'urban')) {
+            $applicationEvidence[] = 'Select your residential area type in the application form; FASSG will review the supporting evidence.';
+        }
+
+        if ($reasons !== []) {
+            $status = 'ineligible';
+        } elseif ($profileEvidence !== [] || $applicationEvidence !== []) {
+            $status = 'evidence_required';
+        } else {
+            $status = 'eligible';
+        }
+
+        return [
+            'status' => $status,
+            'reasons' => $reasons,
+            'profile_evidence' => array_values(array_unique($profileEvidence)),
+            'application_evidence' => $applicationEvidence,
+            'can_continue' => $reasons === [] && $profileEvidence === [],
+            'is_eligible' => $reasons === [] && $profileEvidence === [],
+        ];
+    }
+
+    /**
      * Resolve the student's structured province and municipality from their
      * SLE-FHE residential address, falling back to parsing the free-text
      * verified address when no structured request exists.
@@ -481,7 +586,7 @@ class SponsorshipProgram extends Model
     {
         $requestedAddress = $profile->sleFheRequest;
 
-        if ($requestedAddress !== null) {
+        if ($requestedAddress !== null && $requestedAddress->status === 'verified') {
             return [
                 (string) $requestedAddress->province,
                 (string) $requestedAddress->municipality_city,

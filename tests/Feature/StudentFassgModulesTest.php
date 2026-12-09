@@ -77,7 +77,7 @@ class StudentFassgModulesTest extends TestCase
         ]);
     }
 
-    public function test_unverified_student_cannot_view_or_submit_sponsorship_applications(): void
+    public function test_unverified_student_can_view_programs_but_must_verify_before_applying(): void
     {
         $profile = StudentProfile::factory()->create();
         $program = SponsorshipProgram::factory()->create();
@@ -85,7 +85,9 @@ class StudentFassgModulesTest extends TestCase
         $this->actingAsStudent($profile->user)
             ->get(route('student.programs.index'))
             ->assertOk()
-            ->assertDontSee($program->program_name);
+            ->assertSee($program->program_name)
+            ->assertSee('Complete SLE-FHE Verification')
+            ->assertDontSee('Apply Now');
 
         $this->actingAsStudent($profile->user)
             ->get(route('student.applications.create', $program))
@@ -95,6 +97,142 @@ class StudentFassgModulesTest extends TestCase
             ->post(route('student.applications.store'), $this->applicationPayload($program->id))
             ->assertRedirect(route('student.verification.show'))
             ->assertSessionHasErrors('application');
+    }
+
+    #[DataProvider('studentProgramIneligibilityCases')]
+    public function test_program_cards_explain_verified_profile_mismatches(
+        array $profileOverrides,
+        array $programRequirements,
+        string $reason,
+    ): void {
+        $profile = StudentProfile::factory()->verified()->create($profileOverrides);
+        $program = SponsorshipProgram::factory()->create($programRequirements);
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.programs.index'))
+            ->assertOk()
+            ->assertSee($program->program_name)
+            ->assertSee('Not Eligible')
+            ->assertSee($reason)
+            ->assertDontSee('Apply Now');
+    }
+
+    public static function studentProgramIneligibilityCases(): array
+    {
+        return [
+            'year level mismatch' => [[], ['eligible_year_levels' => ['4']], 'Your year level does not qualify.'],
+            'academic program mismatch' => [[], ['target_course' => 'BSHM'], 'Your course is not eligible for this program.'],
+            'campus mismatch' => [['campus' => 'Main Campus'], ['eligible_campuses' => ['Baganga Campus']], 'Your registered campus (Main Campus) is not eligible'],
+        ];
+    }
+
+    public function test_eligible_student_sees_apply_now_and_can_open_the_full_page_form(): void
+    {
+        $profile = StudentProfile::factory()->verified()->create();
+        $program = SponsorshipProgram::factory()->create([
+            'min_gpa' => null,
+            'required_documents' => [],
+            'target_course' => null,
+            'address_requirement' => null,
+        ]);
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.programs.index'))
+            ->assertOk()
+            ->assertSee($program->program_name)
+            ->assertSee('Eligible')
+            ->assertSee('Apply Now');
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.applications.create', $program))
+            ->assertOk()
+            ->assertViewIs('student.applications.create');
+    }
+
+    public function test_missing_verified_profile_fields_are_evidence_required_not_ineligible(): void
+    {
+        $profile = StudentProfile::factory()->verified()->create([
+            'academic_program_id' => null,
+            'course' => null,
+            'campus' => null,
+        ]);
+        $program = SponsorshipProgram::factory()->create([
+            'target_course' => 'BSIT',
+            'eligible_year_levels' => ['3'],
+            'eligible_campuses' => ['Main Campus'],
+        ]);
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.programs.index'))
+            ->assertOk()
+            ->assertSee($program->program_name)
+            ->assertSee('Additional Profile Information Required')
+            ->assertSee('Review Profile Details')
+            ->assertDontSee('Not Eligible');
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.applications.create', $program))
+            ->assertRedirect(route('student.sle-fhe'));
+    }
+
+    public function test_missing_gpa_and_required_documents_are_requested_in_application_not_marked_ineligible(): void
+    {
+        $profile = StudentProfile::factory()->verified()->create();
+        $program = SponsorshipProgram::factory()->create([
+            'min_gpa' => 2.50,
+            'required_documents' => ['Report Card / Certificate of Grades'],
+            'address_requirement' => 'Rural residency in Davao Oriental',
+        ]);
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.programs.index'))
+            ->assertOk()
+            ->assertSee('Eligible to Apply')
+            ->assertSee('Application requirements')
+            ->assertSee('Enter your current GPA in the application form')
+            ->assertSee('Report Card / Certificate of Grades')
+            ->assertSee('Apply Now')
+            ->assertDontSee('Additional Evidence Required')
+            ->assertDontSee('Continue Application')
+            ->assertDontSee('Not Eligible');
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.applications.create', $program))
+            ->assertOk()
+            ->assertViewIs('student.applications.create')
+            ->assertSee('Residential Area Type')
+            ->assertSee('Select rural or urban');
+    }
+
+    public function test_rurality_required_by_a_program_cannot_be_silently_defaulted(): void
+    {
+        $profile = StudentProfile::factory()->verified()->create();
+        $program = SponsorshipProgram::factory()->create([
+            'target_course' => $profile->course,
+            'address_requirement' => 'Rural residency in Davao Oriental',
+        ]);
+        $payload = $this->applicationPayload($program->id);
+        unset($payload['is_rural_submitted']);
+
+        $this->actingAsStudent($profile->user)
+            ->post(route('student.applications.store'), $payload)
+            ->assertSessionHasErrors('is_rural_submitted');
+
+        $this->assertSame(0, $profile->applications()->count());
+    }
+
+    public function test_closed_program_is_visible_with_availability_separate_from_eligibility(): void
+    {
+        $profile = StudentProfile::factory()->verified()->create();
+        $program = SponsorshipProgram::factory()->create(['status' => ProgramStatus::Closed]);
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.programs.index'))
+            ->assertOk()
+            ->assertSee($program->program_name)
+            ->assertSee('Closed')
+            ->assertSee('Applications Closed')
+            ->assertDontSee('Apply Now');
     }
 
     public function test_student_course_matches_one_of_multiple_target_courses(): void
@@ -512,6 +650,12 @@ class StudentFassgModulesTest extends TestCase
             'status' => ApplicationStatus::Pending->value,
         ]);
         $this->assertSame(3, Application::query()->first()->documents()->count());
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.applications.index'))
+            ->assertOk()
+            ->assertSee($program->program_name)
+            ->assertSee(ApplicationStatus::Pending->value);
     }
 
     public function test_fassg_can_create_open_and_close_programs(): void
