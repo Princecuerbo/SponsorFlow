@@ -3,6 +3,10 @@
     $role = $user->role;
     $firstName = trim((string) ($user->name ?? ''));
     $firstName = $firstName === '' ? '' : explode(' ', $firstName)[0];
+    $studentSleFheVerified = $user->isStudent()
+        ? ($user->studentProfile?->isSleFheVerified() ?? false)
+        : true;
+    $studentProgramsUrl = route($studentSleFheVerified ? 'student.programs.index' : 'student.sle-fhe');
 @endphp
 
 <nav class="sf-navbar navbar bg-white border-bottom py-0 sticky-top">
@@ -48,9 +52,11 @@
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link sf-topnav-link {{ request()->routeIs('student.programs*') ? 'active' : '' }}"
-                            href="{{ route('student.programs.index') }}">
+                        <a class="nav-link sf-topnav-link {{ request()->routeIs('student.programs*') ? 'active' : '' }} {{ !$studentSleFheVerified ? 'sf-student-opportunities-locked' : '' }}"
+                            href="{{ $studentProgramsUrl }}"
+                            @if (!$studentSleFheVerified) aria-label="Sponsorship Opportunities, locked until SLE-FHE verification" @endif>
                             <i class="bi bi-briefcase"></i> Sponsorship Opportunities
+                            @if (!$studentSleFheVerified)<i class="bi bi-lock-fill sf-student-opportunities-lock" aria-hidden="true"></i>@endif
                         </a>
                     </li>
                 @endif
@@ -273,9 +279,11 @@
                             </a>
                         </li>
                         <li class="mt-1">
-                            <a class="dropdown-item rounded-3 py-2.5 px-3 d-flex align-items-center gap-3 text-secondary {{ request()->routeIs('student.programs*') ? 'sf-mobile-active' : '' }}"
-                                href="{{ route('student.programs.index') }}" style="font-size: 0.925rem;">
+                            <a class="dropdown-item rounded-3 py-2.5 px-3 d-flex align-items-center gap-3 text-secondary {{ request()->routeIs('student.programs*') ? 'sf-mobile-active' : '' }} {{ !$studentSleFheVerified ? 'sf-mobile-opportunities-locked' : '' }}"
+                                href="{{ $studentProgramsUrl }}" style="font-size: 0.925rem;"
+                                @if (!$studentSleFheVerified) aria-label="Sponsorship Opportunities, locked until SLE-FHE verification" @endif>
                                 <i class="bi bi-briefcase fs-5 text-secondary"></i> Sponsorship Opportunities
+                                @if (!$studentSleFheVerified)<i class="bi bi-lock-fill sf-mobile-opportunities-lock ms-auto" aria-hidden="true"></i>@endif
                             </a>
                         </li>
                     @endif

@@ -1,5 +1,6 @@
 @php
     $studentUser = auth()->user();
+    $studentSleFheVerified = $studentUser?->studentProfile?->isSleFheVerified() ?? false;
     // Defensive access to notifications
     $studentUnreadCount = $studentUser?->unreadNotifications?->count() ?? 0;
 
@@ -29,6 +30,7 @@
             'route' => 'student.programs.index',
             'icon' => 'briefcase', // Briefcase outline
             'active' => request()->routeIs('student.programs.*'),
+            'restricted' => ! $studentSleFheVerified,
         ],
         [
             'label' => 'My Applications',
@@ -69,13 +71,17 @@
                 @foreach ($studentNavigation as $item)
                     <li>
                         {{-- Tooltips are only shown in collapsed mode via JS; no title/data-bs attrs in expanded --}}
-                        <a href="{{ route($item['route']) }}"
-                            @class(['sf-student-nav-link', 'is-active' => $item['active']])
+                        @php $isRestricted = $item['restricted'] ?? false; @endphp
+                        <a href="{{ route($isRestricted ? 'student.sle-fhe' : $item['route']) }}"
+                            @class(['sf-student-nav-link', 'is-active' => $item['active'], 'is-locked' => $isRestricted])
                             @if ($item['active']) aria-current="page" @endif
-                            aria-label="{{ $item['label'] }}"
-                            data-sf-tooltip-label="{{ $item['label'] }}">
+                            aria-label="{{ $item['label'] }}{{ $isRestricted ? ', locked until SLE-FHE verification' : '' }}"
+                            data-sf-tooltip-label="{{ $item['label'] }}{{ $isRestricted ? ' (locked until SLE-FHE verification)' : '' }}">
                             <i class="bi bi-{{ $item['icon'] }}" aria-hidden="true"></i>
                             <span class="sf-student-nav-label">{{ $item['label'] }}</span>
+                            @if ($isRestricted)
+                                <i class="bi bi-lock-fill sf-student-nav-lock" aria-hidden="true"></i>
+                            @endif
                             @if ($item['route'] === 'notifications.index' && $studentUnreadCount > 0)
                                 <span class="sf-student-unread-count">
                                     {{ $studentUnreadCount > 99 ? '99+' : $studentUnreadCount }}<span class="visually-hidden"> unread notifications</span>

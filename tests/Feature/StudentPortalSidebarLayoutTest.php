@@ -118,6 +118,26 @@ class StudentPortalSidebarLayoutTest extends TestCase
         $response->assertSee('Notifications');
     }
 
+    public function test_unverified_student_navigation_shows_locked_opportunities_on_desktop_and_mobile(): void
+    {
+        $student = User::factory()->create([
+            'role' => UserRole::Student,
+            'privacy_consent_at' => now(),
+        ]);
+        StudentProfile::factory()->create(['user_id' => $student->id]);
+
+        $response = $this->actingAs($student)
+            ->withSession(['data_privacy_consented' => true, 'privacy_consented_session' => true])
+            ->get(route('student.dashboard'));
+
+        $response->assertOk()
+            ->assertSee('sf-student-nav-link is-locked', false)
+            ->assertSee('sf-student-opportunities-locked', false)
+            ->assertSee('sf-mobile-opportunities-locked', false)
+            ->assertSee('bi-lock-fill', false)
+            ->assertSee('locked until SLE-FHE verification');
+    }
+
     public function test_application_detail_child_page_highlights_my_applications(): void
     {
         [$student, $profile] = $this->createStudentWithProfile();
@@ -167,6 +187,15 @@ class StudentPortalSidebarLayoutTest extends TestCase
 
         // Standard navbar must be rendered
         $response->assertSee('sf-navbar', false);
+
+        $this->actingAs($fassgUser)
+            ->withSession(['data_privacy_consented' => true, 'privacy_consented_session' => true])
+            ->get(route('fassg.fixed-lists.index'))
+            ->assertOk();
+        $this->actingAs($fassgUser)
+            ->withSession(['data_privacy_consented' => true, 'privacy_consented_session' => true])
+            ->get(route('fassg.generated-batches.index'))
+            ->assertOk();
     }
 
     public function test_admin_role_is_not_affected_by_student_sidebar_layout(): void

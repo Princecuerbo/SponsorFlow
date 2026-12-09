@@ -19,6 +19,8 @@ use App\Models\FixedListItem;
 use App\Models\GeneratedBatch;
 use App\Models\Sponsor;
 use App\Models\SponsorshipProgram;
+use App\Models\SleFheRejection;
+use App\Models\SleFheRequest;
 use App\Models\StudentProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -77,26 +79,140 @@ class StudentFassgModulesTest extends TestCase
         ]);
     }
 
-    public function test_unverified_student_can_view_programs_but_must_verify_before_applying(): void
+    public function test_unverified_student_is_redirected_to_verification_before_accessing_sponsorships(): void
     {
         $profile = StudentProfile::factory()->create();
         $program = SponsorshipProgram::factory()->create();
 
         $this->actingAsStudent($profile->user)
             ->get(route('student.programs.index'))
-            ->assertOk()
-            ->assertSee($program->program_name)
-            ->assertSee('Complete SLE-FHE Verification')
-            ->assertDontSee('Apply Now');
+            ->assertRedirect(route('student.sle-fhe'))
+            ->assertSessionHas('warning');
 
         $this->actingAsStudent($profile->user)
             ->get(route('student.applications.create', $program))
-            ->assertForbidden();
+            ->assertRedirect(route('student.sle-fhe'))
+            ->assertSessionHas('warning');
 
         $this->actingAsStudent($profile->user)
-            ->post(route('student.applications.store'), $this->applicationPayload($program->id))
-            ->assertRedirect(route('student.verification.show'))
-            ->assertSessionHasErrors('application');
+            ->post(route('student.applications.store'), [])
+            ->assertRedirect(route('student.sle-fhe'))
+            ->assertSessionHas('warning');
+
+        $this->actingAsStudent($profile->user)
+            ->getJson(route('api.programs.check-eligibility', $program))
+            ->assertForbidden()
+            ->assertJsonPath('status', 'verification_required')
+            ->assertJsonPath('sle_fhe_status', 'Unverified');
+
+        $this->assertDatabaseCount('applications', 0);
+    }
+
+    public function test_pending_and_rejected_students_cannot_access_sponsorship_routes_or_eligibility_api(): void
+    {
+        $program = SponsorshipProgram::factory()->create();
+
+        foreach (['Pending Review', 'Rejected'] as $status) {
+            $profile = StudentProfile::factory()->create();
+            if ($status === 'Pending Review') {
+                SleFheRequest::create([
+                    'student_profile_id' => $profile->id,
+                    'province' => 'Davao Oriental',
+                    'municipality_city' => 'Mati City',
+                    'barangay' => 'Central',
+                    'street_purok' => 'Purok 1',
+                    'status' => 'pending',
+                    'submitted_at' => now(),
+                ]);
+            } else {
+                SleFheRejection::create(['student_profile_id' => $profile->id]);
+            }
+
+            $this->actingAsStudent($profile->user)
+                ->get(route('student.programs.index'))
+                ->assertRedirect(route('student.sle-fhe'))
+                ->assertSessionHas('warning');
+
+            $this->actingAsStudent($profile->user)
+                ->get(route('student.apply', $program))
+                ->assertRedirect(route('student.sle-fhe'));
+
+            $this->actingAsStudent($profile->user)
+                ->getJson(route('api.programs.check-eligibility', $program))
+                ->assertForbidden()
+                ->assertJsonPath('status', 'verification_required')
+                ->assertJsonPath('sle_fhe_status', $status);
+
+            $this->actingAsStudent($profile->user)
+                ->post(route('student.applications.store'), [])
+                ->assertRedirect(route('student.sle-fhe'))
+                ->assertSessionHas('warning');
+        }
+
+        $this->assertDatabaseCount('applications', 0);
+    }
+
+    public function test_dashboard_and_applications_empty_states_follow_sle_fhe_status(): void
+    {
+        $profiles = [
+            'Unverified' => StudentProfile::factory()->create(),
+            'Pending Review' => StudentProfile::factory()->create(),
+            'Rejected' => StudentProfile::factory()->create(),
+            'Verified' => StudentProfile::factory()->verified()->create(),
+        ];
+
+        SleFheRequest::create([
+            'student_profile_id' => $profiles['Pending Review']->id,
+            'province' => 'Davao Oriental',
+            'municipality_city' => 'Mati City',
+            'barangay' => 'Central',
+            'street_purok' => 'Purok 1',
+            'status' => 'pending',
+            'submitted_at' => now(),
+        ]);
+        SleFheRejection::create(['student_profile_id' => $profiles['Rejected']->id]);
+
+        $expectedActions = [
+            'Unverified' => 'Complete Verification',
+            'Pending Review' => 'View Verification Status',
+            'Rejected' => 'Complete Verification',
+            'Verified' => 'Browse Sponsorship Opportunities',
+        ];
+
+        foreach ($profiles as $status => $profile) {
+            $dashboard = $this->actingAsStudent($profile->user)->get(route('student.dashboard'));
+            $dashboard->assertOk()->assertSee('No applications submitted yet')->assertSee($expectedActions[$status]);
+
+            $applications = $this->actingAsStudent($profile->user)->get(route('student.applications.index'));
+            $applications->assertOk()->assertSee('No applications yet')->assertSee($expectedActions[$status]);
+
+            if ($status !== 'Verified') {
+                $dashboard->assertDontSee('Browse Sponsorship Opportunities');
+                $applications->assertDontSee('Browse Sponsorship Opportunities');
+            }
+        }
+    }
+
+    public function test_unverified_student_retains_application_history_details_profile_and_notifications(): void
+    {
+        $profile = StudentProfile::factory()->create();
+        $program = SponsorshipProgram::factory()->create();
+        $application = Application::factory()->create([
+            'student_profile_id' => $profile->id,
+            'sponsorship_program_id' => $program->id,
+            'status' => ApplicationStatus::Pending,
+        ]);
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.applications.index'))
+            ->assertOk()
+            ->assertSee($program->program_name);
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.applications.show', $application))
+            ->assertOk()
+            ->assertSee($program->program_name);
+        $this->actingAsStudent($profile->user)->get(route('student.profile'))->assertOk();
+        $this->actingAsStudent($profile->user)->get(route('notifications.index'))->assertOk();
     }
 
     #[DataProvider('studentProgramIneligibilityCases')]

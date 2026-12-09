@@ -34,7 +34,16 @@
         }
 
         .sf-dash-table .sf-dash-empty {
-            padding: 2.5rem 1rem;
+            padding: 2rem 1rem;
+        }
+
+        .sf-dash-empty-action-icon {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            font-size: 16px;
+            line-height: 1;
+            vertical-align: -2px;
         }
 
         .sf-dash-empty a.btn:focus-visible {
@@ -194,12 +203,27 @@
                                             <i class="bi bi-file-earmark-text display-6 text-secondary opacity-50 d-block mb-2"
                                                 aria-hidden="true"></i>
                                             <span class="text-dark fw-semibold d-block mb-1">No applications submitted yet</span>
-                                            <p class="text-secondary small mb-3 opacity-75">Apply for open sponsorship programs to track your progress here.</p>
-                                            <a href="{{ route('student.programs.index') }}"
-                                                class="btn btn-sm px-3 py-2 fw-semibold rounded-3 text-white"
-                                                style="background-color: #0F2942; border: none; font-size: 0.8125rem;">
-                                                <i class="bi bi-search me-1" aria-hidden="true"></i> Browse Sponsorship Opportunities
-                                            </a>
+                                            @if ($isPending)
+                                                <p class="text-secondary small mb-3">Your SLE-FHE verification is pending FASSG review.</p>
+                                                <a href="{{ route('student.sle-fhe') }}" class="btn btn-sf-navy btn-sm px-3 py-2 fw-semibold rounded-3">
+                                                    <i class="bi bi-shield-check sf-dash-empty-action-icon me-1" aria-hidden="true"></i>View Verification Status
+                                                </a>
+                                            @elseif ($isRejected)
+                                                <p class="text-secondary small mb-3">Your SLE-FHE request was not approved. Complete verification again to access sponsorship opportunities.</p>
+                                                <a href="{{ route('student.sle-fhe') }}" class="btn btn-sf-navy btn-sm px-3 py-2 fw-semibold rounded-3">
+                                                    <i class="bi bi-shield-check sf-dash-empty-action-icon me-1" aria-hidden="true"></i>Complete Verification
+                                                </a>
+                                            @elseif (!$isVerified)
+                                                <p class="text-secondary small mb-3">Complete SLE-FHE verification to access sponsorship opportunities and apply.</p>
+                                                <a href="{{ route('student.sle-fhe') }}" class="btn btn-sf-navy btn-sm px-3 py-2 fw-semibold rounded-3">
+                                                    <i class="bi bi-shield-check sf-dash-empty-action-icon me-1" aria-hidden="true"></i>Complete Verification
+                                                </a>
+                                            @else
+                                                <p class="text-secondary small mb-3 opacity-75">Apply for open sponsorship programs to track your progress here.</p>
+                                                <a href="{{ route('student.programs.index') }}" class="btn btn-sf-navy btn-sm px-3 py-2 fw-semibold rounded-3">
+                                                    <i class="bi bi-search sf-dash-empty-action-icon me-1" aria-hidden="true"></i>Browse Sponsorship Opportunities
+                                                </a>
+                                            @endif
                                         </div>
                                     </td>
                                 </tr>

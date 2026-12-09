@@ -3,6 +3,7 @@
 use App\Http\Middleware\CheckMaintenanceMode;
 use App\Http\Middleware\CheckRole;
 use App\Http\Middleware\EnsureUserRole;
+use App\Http\Middleware\RequireSleFheVerification;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -26,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => CheckRole::class,
             'EnsureUserRole' => EnsureUserRole::class,
             'maintenance' => CheckMaintenanceMode::class,
+            'sle-fhe.verified' => RequireSleFheVerification::class,
         ]);
 
         // Add this line to run maintenance mode globally on all web requests

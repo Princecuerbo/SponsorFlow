@@ -328,6 +328,39 @@
             color: var(--sf-primary-text);
         }
 
+        .sf-student-portal .sf-student-nav-link.is-locked {
+            color: #94A3B8 !important;
+        }
+
+        .sf-student-portal .sf-student-nav-link.is-locked:hover {
+            background-color: #F8FAFC;
+            color: #64748B !important;
+        }
+
+        .sf-student-portal .sf-student-nav-link.is-locked > i:first-child,
+        .sf-student-portal .sf-student-nav-link.is-locked:hover > i:first-child,
+        .sf-student-portal .sf-student-nav-link.is-locked > .sf-student-nav-lock {
+            color: #94A3B8 !important;
+        }
+
+        .sf-student-portal .sf-student-nav-lock {
+            flex: 0 0 auto !important;
+            margin-left: auto;
+            font-size: 0.7rem !important;
+            text-align: center;
+        }
+
+        .sf-student-portal .sf-student-opportunities-locked,
+        .sf-student-portal .sf-mobile-opportunities-locked {
+            color: #94A3B8 !important;
+        }
+
+        .sf-student-portal .sf-student-opportunities-lock,
+        .sf-student-portal .sf-mobile-opportunities-lock {
+            font-size: 0.7rem !important;
+            color: #94A3B8 !important;
+        }
+
         /* Active Navigation Item: Pale blue-gray + thin dark navy left indicator */
         .sf-student-portal .sf-student-nav-link.is-active {
             background-color: var(--sf-active-nav-bg) !important;
@@ -423,6 +456,13 @@
         body.sf-student-portal.sf-sidebar-collapsed .sf-student-nav-link > i {
             font-size: 1.25rem;
             flex: 0 0 auto;
+        }
+
+        body.sf-student-portal.sf-sidebar-collapsed .sf-student-nav-link > .sf-student-nav-lock {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            font-size: 0.55rem !important;
         }
 
         body.sf-student-portal.sf-sidebar-collapsed .sf-student-unread-count {

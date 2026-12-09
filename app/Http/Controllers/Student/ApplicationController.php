@@ -134,10 +134,11 @@ class ApplicationController extends Controller
         if ($profile === null || ! $profile->isSleFheVerified()) {
             return response()->json([
                 'is_eligible' => false,
-                'status' => 'evidence_required',
+                'status' => 'verification_required',
                 'can_continue' => false,
                 'reasons' => ['Complete SLE-FHE verification before applying.'],
-            ]);
+                'redirect' => route('student.sle-fhe'),
+            ], 403);
         }
 
         if ($sponsorshipProgram->hasRejectedApplicationForStudent($profile->id)) {
@@ -160,7 +161,9 @@ class ApplicationController extends Controller
         $student = $profile;
 
         if (! $profile->isSleFheVerified()) {
-            abort(403, 'Complete SLE-FHE verification before applying.');
+            return redirect()
+                ->route('student.sle-fhe')
+                ->with('warning', 'Complete SLE-FHE verification before starting a sponsorship application.');
         }
 
         if ($program->isApplicationClosed()) {
@@ -270,8 +273,8 @@ class ApplicationController extends Controller
 
         if (! $profile->isSleFheVerified()) {
             return redirect()
-                ->route('student.verification.show')
-                ->withErrors(['application' => 'Complete SLE-FHE verification before applying.']);
+                ->route('student.sle-fhe')
+                ->with('warning', 'Complete SLE-FHE verification before submitting a sponsorship application.');
         }
 
         // Check for strictly active grants

@@ -50,7 +50,7 @@ Route::get('/', function () {
 
 Route::get('/api/address/lookup', AddressLookupController::class)->name('api.address.lookup');
 
-Route::middleware(['auth', 'EnsureUserRole:student'])
+Route::middleware(['auth', 'EnsureUserRole:student', 'sle-fhe.verified'])
     ->get('/api/programs/{sponsorshipProgram}/check-eligibility', [StudentApplicationController::class, 'checkEligibility'])
     ->name('api.programs.check-eligibility');
 
@@ -120,12 +120,14 @@ Route::middleware(['web', 'auth', 'EnsureUserRole:student'])
         Route::get('/api/municipalities/{province}', [SleVerificationController::class, 'municipalities'])
             ->name('api.municipalities');
 
-        Route::get('/programs', [StudentApplicationController::class, 'programs'])->name('programs.index');
-        Route::get('/applications/create/{sponsorshipProgram}', [StudentApplicationController::class, 'create'])->name('applications.create');
+        Route::middleware('sle-fhe.verified')->group(function () {
+            Route::get('/programs', [StudentApplicationController::class, 'programs'])->name('programs.index');
+            Route::get('/applications/create/{sponsorshipProgram}', [StudentApplicationController::class, 'create'])->name('applications.create');
+            Route::get('/apply/{sponsorshipProgram}', [StudentApplicationController::class, 'create'])->name('apply');
+            Route::post('/applications', [StudentApplicationController::class, 'store'])->name('applications.store');
+        });
         Route::get('/applications', [StudentApplicationController::class, 'index'])->name('applications.index');
         Route::get('/status', [StudentApplicationController::class, 'index'])->name('status');
-        Route::get('/apply/{sponsorshipProgram}', [StudentApplicationController::class, 'create'])->name('apply');
-        Route::post('/applications', [StudentApplicationController::class, 'store'])->name('applications.store');
         Route::get('/applications/{application}', [StudentApplicationController::class, 'show'])->name('applications.show');
         Route::post('/applications/{application}/resubmit', [StudentApplicationController::class, 'resubmit'])->name('applications.resubmit');
         Route::get('/applications/{application}/documents/{documentType}', [StudentApplicationController::class, 'downloadDocument'])
