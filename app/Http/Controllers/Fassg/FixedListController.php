@@ -56,7 +56,7 @@ class FixedListController extends Controller
             'fixedList' => $fixedList,
             'endorsementErrors' => $fixedList->items->mapWithKeys(fn (FixedListItem $item) =>
                 [$item->id => $item->endorsementErrors($fixedList->sponsorshipProgram)]),
-            'academicPrograms' => AcademicProgram::query()->where('is_active', true)
+            'academicPrograms' => AcademicProgram::query()->canonicalOption()->where('is_active', true)
                 ->where('is_undergraduate', true)->orderBy('name')->get(),
             'yearLevels' => StoreFixedListItemRequest::YEAR_LEVELS,
         ]);

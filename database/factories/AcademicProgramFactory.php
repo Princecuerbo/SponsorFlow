@@ -13,7 +13,9 @@ class AcademicProgramFactory extends Factory
     public function definition(): array
     {
         return [
-            'code' => 'BSIT',
+            // Catalog codes are unique in the application database. Tests that
+            // need a particular institutional code override this factory value.
+            'code' => fake()->unique()->bothify('TST-####'),
             'name' => 'Bachelor of Science in Information Technology',
             'short_name' => 'BSIT',
             'is_board_program' => false,

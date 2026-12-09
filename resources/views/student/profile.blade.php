@@ -5,6 +5,31 @@
 @section('page-title', 'My Profile')
 @section('subtitle', 'Review your student information and manage account security.')
 
+@push('styles')
+    <style>
+        .sf-readonly-field,
+        .sf-readonly-field[readonly] {
+            background-color: #EDF0F3 !important;
+            background-image: none !important;
+            border: 1px solid #D5DAE0 !important;
+            color: #46515C !important;
+            -webkit-text-fill-color: #46515C !important;
+            opacity: 1 !important;
+        }
+
+        .sf-readonly-field:hover,
+        .sf-readonly-field:focus,
+        .sf-readonly-field[readonly]:hover,
+        .sf-readonly-field[readonly]:focus {
+            background-color: #EDF0F3 !important;
+            background-image: none !important;
+            border-color: #D5DAE0 !important;
+            box-shadow: none !important;
+            outline: none !important;
+        }
+    </style>
+@endpush
+
 @php
     $firstName = $studentProfile?->first_name;
     $middleName = $studentProfile?->middle_name;
@@ -77,24 +102,24 @@
             {{-- Personal Information --}}
             <h4 class="h6 sf-heading mb-3 fw-semibold text-dark">Personal Information</h4>
             <div class="row g-3">
-                @foreach ([['First Name', $firstName], ['Middle Name', $middleName ?? 'N/A'], ['Last Name', $lastName], ['Suffix / Ext. Name', $extensionName ?? 'N/A']] as [$label, $value])
+                @foreach ([['First Name', $firstName ?: 'Not recorded'], ['Middle Name', $middleName ?? 'N/A'], ['Last Name', $lastName ?: 'Not recorded'], ['Suffix / Ext. Name', $extensionName ?? 'N/A']] as [$label, $value])
                     <div class="col-md-6">
                         <label class="form-label text-secondary small fw-semibold mb-1.5"
                             for="{{ str($label)->slug() }}">{{ $label }}</label>
-                        <input id="{{ str($label)->slug() }}" class="form-control rounded-3"
+                        <input id="{{ str($label)->slug() }}" class="form-control rounded-3 sf-readonly-field"
                             style="background-color: #F8FAFC; border-color: #E1E8EC; height: 42px; font-size: 0.875rem;"
                             value="{{ $value }}" readonly>
                     </div>
                 @endforeach
                 <div class="col-md-6">
                     <label class="form-label text-secondary small fw-semibold mb-1.5" for="sex-gender">Sex / Gender</label>
-                    <input id="sex-gender" class="form-control rounded-3"
+                    <input id="sex-gender" class="form-control rounded-3 sf-readonly-field"
                         style="background-color: #F8FAFC; border-color: #E1E8EC; height: 42px; font-size: 0.875rem;"
                         value="{{ $studentProfile?->gender ?? 'N/A' }}" readonly>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label text-secondary small fw-semibold mb-1.5" for="municipality">Residential Address</label>
-                    <input id="municipality" class="form-control rounded-3"
+                    <input id="municipality" class="form-control rounded-3 sf-readonly-field"
                         style="background-color: #F8FAFC; border-color: #E1E8EC; height: 42px; font-size: 0.875rem;"
                         value="{{ $studentProfile?->full_address ?: 'N/A' }}" readonly>
                 </div>
@@ -107,37 +132,37 @@
             <div class="row g-3">
                 <div class="col-md-6">
                     <label class="form-label text-secondary small fw-semibold mb-1.5" for="student-id">Student ID</label>
-                    <input id="student-id" class="form-control rounded-3 font-monospace"
+                    <input id="student-id" class="form-control rounded-3 font-monospace sf-readonly-field"
                         style="background-color: #F8FAFC; border-color: #E1E8EC; height: 42px; font-size: 0.875rem;"
                         value="{{ $studentProfile?->student_id_number ?? 'N/A' }}" readonly>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label text-secondary small fw-semibold mb-1.5" for="course">Academic Program</label>
-                    <input id="course" class="form-control rounded-3"
+                    <input id="course" class="form-control rounded-3 sf-readonly-field"
                         style="background-color: #F8FAFC; border-color: #E1E8EC; height: 42px; font-size: 0.875rem;"
                         value="{{ $course ?? 'N/A' }}" readonly>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label text-secondary small fw-semibold mb-1.5" for="year-level">Year Level</label>
-                    <input id="year-level" class="form-control rounded-3"
+                    <input id="year-level" class="form-control rounded-3 sf-readonly-field"
                         style="background-color: #F8FAFC; border-color: #E1E8EC; height: 42px; font-size: 0.875rem;"
                         value="{{ $studentProfile?->year_level ? 'Year ' . $studentProfile->year_level : 'N/A' }}" readonly>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label text-secondary small fw-semibold mb-1.5" for="campus">Campus</label>
-                    <input id="campus" class="form-control rounded-3"
+                    <input id="campus" class="form-control rounded-3 sf-readonly-field"
                         style="background-color: #F8FAFC; border-color: #E1E8EC; height: 42px; font-size: 0.875rem;"
-                        value="{{ $studentProfile?->campus ?? 'Main Campus' }}" readonly>
+                        value="{{ $studentProfile?->campus ?: 'Not assigned' }}" readonly>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label text-secondary small fw-semibold mb-1.5" for="school-year">Academic Year</label>
-                    <input id="school-year" class="form-control rounded-3"
+                    <input id="school-year" class="form-control rounded-3 sf-readonly-field"
                         style="background-color: #F8FAFC; border-color: #E1E8EC; height: 42px; font-size: 0.875rem;"
                         value="{{ $academicYear }}" readonly>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label text-secondary small fw-semibold mb-1.5" for="semester">Semester</label>
-                    <input id="semester" class="form-control rounded-3"
+                    <input id="semester" class="form-control rounded-3 sf-readonly-field"
                         style="background-color: #F8FAFC; border-color: #E1E8EC; height: 42px; font-size: 0.875rem;"
                         value="First Semester" readonly>
                 </div>

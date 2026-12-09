@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademicProgram;
 use App\Models\StudentProfile;
 use App\Models\User;
+use App\Support\NameSuffix;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,7 @@ class RegisteredUserController extends Controller
     public function create(): View
     {
         $programs = AcademicProgram::query()
+            ->canonicalOption()
             ->where('is_active', true)
             ->where('is_undergraduate', true)
             ->orderBy('name')
@@ -44,7 +46,7 @@ class RegisteredUserController extends Controller
             'first_name' => ['required', 'string', 'max:100'],
             'middle_name' => ['nullable', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
-            'extension_name' => ['nullable', 'string', 'max:10'],
+            'extension_name' => ['nullable', 'string', 'max:10', Rule::in(NameSuffix::VALUES)],
             'gender' => ['required', 'string', 'in:Male,Female'],
             'contact_number' => ['required', 'string', 'regex:/^09\d{9}$/'],
             'email' => ['required', 'email', 'max:191', 'regex:/^[a-zA-Z0-9._%+-]+@dorsu\.edu\.ph$/i', 'unique:users,email'],

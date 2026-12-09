@@ -37,6 +37,7 @@ class ReferenceController extends Controller
                 ->orderBy('program_name')
                 ->get(),
             'academicPrograms' => AcademicProgram::query()
+                ->canonicalOption()
                 ->where('is_active', true)
                 ->orderBy('name')
                 ->get(),

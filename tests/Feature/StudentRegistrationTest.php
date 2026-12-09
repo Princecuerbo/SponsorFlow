@@ -308,4 +308,44 @@ class StudentRegistrationTest extends TestCase
         $this->assertNull($profile->is_rural, 'Rurality is no longer computed at registration');
         $this->assertSame(SleFheStatus::Unverified->value, $profile->sle_fhe_status);
     }
+
+    public function test_registration_accepts_only_known_name_suffixes(): void
+    {
+        $program = AcademicProgram::factory()->create(['name' => 'Computer Science']);
+
+        $payload = [
+            'first_name' => 'Maria',
+            'last_name' => 'Santos',
+            'gender' => 'Female',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+            'academic_program_id' => $program->program_id,
+            'campus' => 'Baganga Campus',
+            'contact_number' => '09123456789',
+            'year_level' => 1,
+            'birthdate' => '2001-12-01',
+            'privacy_consent' => 1,
+        ];
+
+        $this->post(route('register.store'), [
+            ...$payload,
+            'email' => 'maria.santos@dorsu.edu.ph',
+            'student_id_number' => '2024-0014',
+            'extension_name' => 'Jr.',
+        ])->assertRedirect(route('login'));
+
+        $this->assertDatabaseHas('student_profiles', [
+            'student_id_number' => '2024-0014',
+            'extension_name' => 'Jr.',
+        ]);
+
+        $this->post(route('register.store'), [
+            ...$payload,
+            'email' => 'maria.invalid@dorsu.edu.ph',
+            'student_id_number' => '2024-0015',
+            'extension_name' => 'Bogus',
+        ])->assertSessionHasErrors('extension_name');
+
+        $this->assertDatabaseMissing('student_profiles', ['student_id_number' => '2024-0015']);
+    }
 }

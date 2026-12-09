@@ -9,11 +9,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\StoreApplicationRequest;
 use App\Models\Application;
 use App\Models\SponsorshipProgram;
+use App\Models\StudentProfile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -113,17 +115,12 @@ class ApplicationController extends Controller
             return back()->with('error', 'You already have an active sponsorship. New applications are disabled until your current grant expires.');
         }
 
-        $alreadyAppliedToProgram = Application::where('student_profile_id', $student->id)
-            ->where('sponsorship_program_id', $program->id)
-            ->whereIn('status', [
-                ApplicationStatus::Pending,
-                ApplicationStatus::Verified,
-                ApplicationStatus::Approved,
-                ApplicationStatus::Ongoing,
-            ])->exists();
+        $blockingApplication = $program->blockingApplicationForStudent($student->id);
 
-        if ($alreadyAppliedToProgram) {
-            return back()->with('error', 'You have an active or pending application for this program.');
+        if ($blockingApplication !== null) {
+            return redirect()
+                ->route('student.applications.show', $blockingApplication)
+                ->with('error', 'You already have an active or pending application for this program. Its current status is shown below.');
         }
 
         if ($this->hasBlockingApplication($profile)) {
@@ -227,16 +224,7 @@ class ApplicationController extends Controller
                 ->withInput();
         }
 
-        $alreadyAppliedToProgram = Application::where('student_profile_id', $student->id)
-            ->where('sponsorship_program_id', $program->id)
-            ->whereIn('status', [
-                ApplicationStatus::Pending,
-                ApplicationStatus::Verified,
-                ApplicationStatus::Approved,
-                ApplicationStatus::Ongoing,
-            ])->exists();
-
-        if ($alreadyAppliedToProgram) {
+        if ($program->blockingApplicationForStudent($student->id) !== null) {
             return back()
                 ->withErrors(['application' => 'You have an active or pending application for this program.'])
                 ->withInput();
@@ -287,8 +275,79 @@ class ApplicationController extends Controller
 
         try {
             $application = DB::transaction(function () use ($request, $profile, $program) {
-                $application = $profile->applications()->create([
-                    'sponsorship_program_id' => $program->id,
+                // Serialize submissions per student so concurrent requests cannot
+                // both pass the duplicate checks and create competing applications.
+                $lockedProfile = StudentProfile::query()->lockForUpdate()->findOrFail($profile->id);
+                $lockedProgram = SponsorshipProgram::query()->findOrFail($program->id);
+
+                if ($lockedProgram->isApplicationClosed()) {
+                    throw ValidationException::withMessages([
+                        'application' => 'The application deadline for this program has passed.',
+                    ]);
+                }
+
+                if (! $lockedProfile->isSleFheVerified()) {
+                    throw ValidationException::withMessages([
+                        'application' => 'Complete SLE-FHE verification before applying.',
+                    ]);
+                }
+
+                if (! $lockedProfile->hasCompleteIdentity()) {
+                    throw ValidationException::withMessages([
+                        'student_id_number' => 'Verify your student ID before applying.',
+                    ]);
+                }
+
+                if ($lockedProfile->hasActiveSponsorship()) {
+                    throw ValidationException::withMessages([
+                        'application' => 'You already have an active sponsorship. New applications are disabled until your current grant expires.',
+                    ]);
+                }
+
+                $eligibility = $lockedProgram->checkEligibility($lockedProfile);
+
+                if (! $eligibility['is_eligible']) {
+                    throw ValidationException::withMessages([
+                        'application' => $eligibility['reasons'][0],
+                    ]);
+                }
+
+                if ($this->hasBlockingApplication($lockedProfile)) {
+                    throw ValidationException::withMessages([
+                        'application' => 'You already have an active sponsorship and cannot submit another application.',
+                    ]);
+                }
+
+                if ($lockedProgram->blockingApplicationForStudent($lockedProfile->id) !== null) {
+                    throw ValidationException::withMessages([
+                        'application' => 'You have an active or pending application for this program.',
+                    ]);
+                }
+
+                $userId = $request->user()?->id ?? auth()->id();
+                $hasRejectedApplication = Application::query()
+                    ->where('sponsorship_program_id', $lockedProgram->id)
+                    ->where(function ($q) use ($lockedProfile, $userId): void {
+                        $q->where('student_profile_id', $lockedProfile->id);
+                        if ($userId) {
+                            $q->orWhereHas('studentProfile', fn ($sq) => $sq->where('user_id', $userId));
+                        }
+                    })
+                    ->where(function ($query): void {
+                        $query->where('status', ApplicationStatus::Rejected)
+                            ->orWhere('status', 'rejected')
+                            ->orWhere('status', 'REJECTED');
+                    })
+                    ->exists();
+
+                if ($hasRejectedApplication) {
+                    throw ValidationException::withMessages([
+                        'application' => 'You cannot re-apply to this sponsorship program as your previous application was rejected.',
+                    ]);
+                }
+
+                $application = $lockedProfile->applications()->create([
+                    'sponsorship_program_id' => $lockedProgram->id,
                     'gpa_submitted' => $request->input('current_gpa', $request->input('gpa_submitted')),
                     'address_submitted' => $request->input('current_address', $request->input('address_submitted')),
                     'is_rural_submitted' => $request->boolean('is_rural_submitted'),
@@ -325,6 +384,8 @@ class ApplicationController extends Controller
 
                 return $application;
             });
+        } catch (ValidationException $exception) {
+            throw $exception;
         } catch (Throwable $exception) {
             report($exception);
 

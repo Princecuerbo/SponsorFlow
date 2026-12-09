@@ -12,10 +12,15 @@ class AcademicProgramSeederTest extends TestCase
     public function test_fresh_definitions_include_reviewed_additions_and_distinct_legacy_degree(): void
     {
         $definitions = AcademicProgramSeeder::missingPrograms([]);
-        $this->assertCount(32, $definitions);
-        $this->assertCount(32, array_unique(array_column($definitions, 'code')));
-        $this->assertCount(32, array_unique(array_column($definitions, 'name')));
+        $this->assertCount(33, $definitions);
+        $this->assertCount(33, array_unique(array_column($definitions, 'code')));
+        $this->assertCount(33, array_unique(array_column($definitions, 'name')));
         $byCode = array_column($definitions, null, 'code');
+        $this->assertSame('Bachelor of Secondary Education major in Filipino', $byCode['BSEd-Fil']['name']);
+        $this->assertSame('Sec Ed-Fil', $byCode['BSEd-Fil']['short_name']);
+        $this->assertTrue($byCode['BSEd-Fil']['is_board_program']);
+        $this->assertTrue($byCode['BSEd-Fil']['is_undergraduate']);
+        $this->assertTrue($byCode['BSEd-Fil']['is_active']);
         foreach ([
             'BSAM' => 'Bachelor of Science in Agribusiness Management',
             'BSES' => 'Bachelor of Science in Environmental Science',
@@ -48,8 +53,17 @@ class AcademicProgramSeederTest extends TestCase
     {
         $existing = [['code' => 'REVIEWED', 'name' => ' Bachelor  of Science in Agribusiness Management ']];
         $missing = AcademicProgramSeeder::missingPrograms($existing);
-        $this->assertCount(31, $missing);
+        $this->assertCount(32, $missing);
         $this->assertNotContains('BSAM', array_column($missing, 'code'));
+    }
+
+    public function test_bsed_filipino_external_reference_matches_internal_code_case_insensitively(): void
+    {
+        $missing = AcademicProgramSeeder::missingPrograms([
+            ['code' => 'BSED-FIL', 'name' => 'Bachelor of Secondary Education major in Filipino'],
+        ]);
+
+        $this->assertNotContains('BSEd-Fil', array_column($missing, 'code'));
     }
 
     public function test_conflicting_code_blocks_the_entire_plan(): void

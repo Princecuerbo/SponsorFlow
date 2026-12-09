@@ -183,6 +183,22 @@
             border-color: #dee2e6;
             box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
             z-index: 1050 !important;
+            max-height: min(18rem, 55vh);
+            overflow-y: auto;
+        }
+
+        .ts-dropdown .option {
+            white-space: normal;
+            overflow-wrap: anywhere;
+            line-height: 1.4;
+            padding: 0.5rem 0.75rem;
+        }
+
+        .ts-wrapper,
+        .ts-wrapper.single,
+        .ts-wrapper.single .ts-control {
+            width: 100%;
+            min-width: 0;
         }
 
         .ts-dropdown .option.active,
@@ -403,11 +419,17 @@
                                     <label for="extension_name" class="form-label small fw-semibold text-secondary mb-1">
                                         Ext. Name <span class="fw-normal text-muted" style="font-size: 0.75rem;">(optional)</span>
                                     </label>
-                                    <input type="text" id="extension_name" name="extension_name"
-                                        class="form-control form-control-md bg-light border-1 sr-input-standard"
-                                        value="{{ old('extension_name') }}" placeholder="Jr., III"
-                                        maxlength="10"
+                                    <select id="extension_name" name="extension_name"
+                                        class="form-select form-select-md bg-light border-1 sr-input-standard @error('extension_name') is-invalid @enderror"
                                         style="font-size: 0.875rem; border-radius: 8px;">
+                                        <option value="" @selected(old('extension_name') === null || old('extension_name') === '')>None</option>
+                                        @foreach (\App\Support\NameSuffix::VALUES as $suffix)
+                                            <option value="{{ $suffix }}" @selected(old('extension_name') === $suffix)>{{ $suffix }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('extension_name')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
                                 </div>
                             </div>
 

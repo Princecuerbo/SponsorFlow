@@ -119,6 +119,7 @@ class VerificationController extends Controller
         ))->values();
 
         $academicPrograms = AcademicProgram::query()
+            ->canonicalOption()
             ->where('is_active', true)
             ->orderBy('name')
             ->get();

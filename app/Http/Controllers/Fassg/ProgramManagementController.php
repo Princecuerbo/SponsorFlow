@@ -250,6 +250,7 @@ class ProgramManagementController extends Controller
     private function availableAcademicPrograms()
     {
         return AcademicProgram::query()
+            ->canonicalOption()
             ->where('is_active', true)
             ->orderBy('code')
             ->get();

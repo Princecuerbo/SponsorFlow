@@ -127,8 +127,6 @@
                 <i class="bi bi-chevron-down" aria-hidden="true"></i>
             </button>
             <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="studentDesktopAccountMenu">
-                <li><a class="dropdown-item" href="{{ route('student.profile') }}"><i class="bi bi-person me-2" aria-hidden="true"></i>My Profile</a></li>
-                <li><hr class="dropdown-divider"></li>
                 <li>
                     <form method="POST" action="{{ route('logout') }}" class="m-0">
                         @csrf

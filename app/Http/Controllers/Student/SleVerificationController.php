@@ -25,6 +25,7 @@ class SleVerificationController extends Controller
         $profile = $this->studentProfile($request, required: false);
 
         $programs = AcademicProgram::query()
+            ->canonicalOption()
             ->where('is_active', true)
             ->where('is_undergraduate', true)
             ->orderBy('name')
@@ -107,10 +108,40 @@ class SleVerificationController extends Controller
 
         $profile = DB::transaction(function () use ($user, $data): StudentProfile {
             $existing = StudentProfile::query()->where('user_id', $user->id)->lockForUpdate()->first();
-            if ($existing !== null && $existing->student_id_number !== $data['student_id_number']
+
+            $hasFinalizedRecord = $existing !== null
                 && ($existing->sleFheVerification()->exists()
-                    || $existing->applications()->whereHas('batchCandidates.generatedBatch', fn ($batch) => $batch->where('status', '!=', 'Saved'))->exists())) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['student_id_number' => 'FASSG must review identity corrections for an existing verified or submitted record.']);
+                    || $existing->applications()->whereHas('batchCandidates.generatedBatch', fn ($batch) => $batch->where('status', '!=', 'Saved'))->exists());
+
+            $normalize = static function (mixed $value): string {
+                if ($value instanceof \DateTimeInterface) {
+                    return $value->format('Y-m-d');
+                }
+
+                return (string) ($value ?? '');
+            };
+
+            if ($hasFinalizedRecord) {
+                // Once SLE-FHE verification or a finalized batch exists, identity
+                // fields are evidence and may only be corrected through FASSG.
+                foreach ([
+                    'student_id_number',
+                    'academic_program_id',
+                    'campus',
+                    'year_level',
+                    'gender',
+                    'birthdate',
+                    'extension_name',
+                ] as $field) {
+                    if (
+                        array_key_exists($field, $data)
+                        && $normalize($existing->getAttribute($field)) !== $normalize($data[$field])
+                    ) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            $field => 'This field is locked after SLE-FHE verification or batch finalization. Ask FASSG to review the correction.',
+                        ]);
+                    }
+                }
             }
 
             if (array_key_exists('academic_program_id', $data)) {

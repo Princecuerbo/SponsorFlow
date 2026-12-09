@@ -198,4 +198,64 @@ class StudentSleFheVerificationTest extends TestCase
 
         $this->assertDatabaseMissing('sle_fhe_requests', ['student_profile_id' => $profile->id]);
     }
+
+    public function test_verified_profile_identity_fields_cannot_be_changed_through_profile_save(): void
+    {
+        $profile = StudentProfile::factory()->verified()->create(['year_level' => 3]);
+
+        $this->actingAsStudent($profile->user)
+            ->put(route('student.verification.update'), [
+                'student_id_number' => $profile->student_id_number,
+                'year_level' => 4,
+            ])
+            ->assertSessionHasErrors('year_level');
+
+        $this->assertSame(3, $profile->fresh()->year_level);
+    }
+
+    public function test_verified_profile_can_be_saved_when_locked_identity_fields_are_unchanged(): void
+    {
+        $profile = StudentProfile::factory()->verified()->create(['year_level' => 3]);
+
+        $this->actingAsStudent($profile->user)
+            ->put(route('student.verification.update'), [
+                'student_id_number' => $profile->student_id_number,
+                'year_level' => 3,
+                'gender' => $profile->gender,
+                'birthdate' => $profile->birthdate?->format('Y-m-d'),
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(3, $profile->fresh()->year_level);
+    }
+
+    public function test_historical_suffix_can_be_retained_without_becoming_a_new_suffix_choice(): void
+    {
+        $profile = StudentProfile::factory()->verified()->create([
+            'extension_name' => 'Sr',
+            'year_level' => 3,
+        ]);
+
+        $this->actingAsStudent($profile->user)
+            ->put(route('student.verification.update'), [
+                'student_id_number' => $profile->student_id_number,
+                'year_level' => 3,
+                'gender' => $profile->gender,
+                'birthdate' => $profile->birthdate?->format('Y-m-d'),
+                'extension_name' => 'Sr',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('Sr', $profile->fresh()->extension_name);
+
+        $this->actingAsStudent($profile->user)
+            ->put(route('student.verification.update'), [
+                'student_id_number' => $profile->student_id_number,
+                'year_level' => 3,
+                'gender' => $profile->gender,
+                'birthdate' => $profile->birthdate?->format('Y-m-d'),
+                'extension_name' => 'Jr.',
+            ])
+            ->assertSessionHasErrors('extension_name');
+    }
 }

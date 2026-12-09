@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Student;
 
+use App\Support\NameSuffix;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -19,6 +20,12 @@ class UpdateVerificationRequest extends FormRequest
     {
         $profile = $this->user()?->studentProfile;
         $profileId = $profile?->id;
+        $allowedSuffixes = NameSuffix::VALUES;
+        if (filled($profile?->extension_name) && ! in_array($profile->extension_name, $allowedSuffixes, true)) {
+            // Preserve a historical value when it is resubmitted unchanged; it
+            // does not become an available choice for new or changed values.
+            $allowedSuffixes[] = $profile->extension_name;
+        }
 
         return [
             'student_id_number' => [
@@ -49,6 +56,7 @@ class UpdateVerificationRequest extends FormRequest
             'year_level' => ['required', 'integer', 'min:1', 'max:5'],
             'gender' => ['nullable', 'string', 'in:Male,Female'],
             'birthdate' => ['nullable', 'date', 'before:today'],
+            'extension_name' => ['nullable', 'string', 'max:10', Rule::in($allowedSuffixes)],
         ];
     }
 

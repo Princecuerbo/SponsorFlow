@@ -139,6 +139,7 @@ class ReviewController extends Controller
             ->get();
 
         $academicPrograms = AcademicProgram::query()
+            ->canonicalOption()
             ->where('is_active', true)
             ->orderBy('name')
             ->get();

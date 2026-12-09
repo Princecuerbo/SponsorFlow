@@ -62,10 +62,14 @@ class RoleAndUserSeeder extends Seeder
 
     private function seedStudentProfile(User $student): void
     {
-        StudentProfile::query()->updateOrCreate(
+        StudentProfile::query()->firstOrCreate(
             ['user_id' => $student->id],
             [
                 'student_id_number' => '2024-00001',
+                // These values belong to this explicitly fictional demo account.
+                // Existing profiles are never overwritten by the demo seeder.
+                'first_name' => 'Maria',
+                'last_name' => 'Santos',
                 'academic_program_id' => AcademicProgram::query()
                     ->where('name', 'Bachelor of Science in Information Technology')
                     ->value('program_id'),

@@ -356,6 +356,28 @@ class StudentFassgModulesTest extends TestCase
         $this->assertSame(1, Application::query()->where('student_profile_id', $profile->id)->count());
     }
 
+    public function test_same_program_application_shows_view_link_and_blocks_the_create_page(): void
+    {
+        $profile = StudentProfile::factory()->verified()->create();
+        $program = SponsorshipProgram::factory()->create();
+        $application = Application::factory()->create([
+            'student_profile_id' => $profile->id,
+            'sponsorship_program_id' => $program->id,
+            'status' => ApplicationStatus::Pending,
+        ]);
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.programs.index'))
+            ->assertOk()
+            ->assertSee('View Application')
+            ->assertSee(route('student.applications.show', $application), false)
+            ->assertDontSee('Apply Now');
+
+        $this->actingAsStudent($profile->user)
+            ->get(route('student.applications.create', $program))
+            ->assertRedirect(route('student.applications.show', $application));
+    }
+
     public function test_expired_application_does_not_block_reapplication_to_same_program(): void
     {
         Storage::fake('local');

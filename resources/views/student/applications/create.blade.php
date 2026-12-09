@@ -245,11 +245,34 @@
         }
 
         /* ===== Readonly field styling ===== */
-        .sf-readonly-field {
-            background-color: #f8fafc !important;
-            border-color: #e2e8f0 !important;
-            color: #334155 !important;
-            cursor: default;
+        .sf-readonly-field,
+        .sf-readonly-field:disabled,
+        .sf-readonly-field[disabled],
+        .sf-readonly-field[readonly] {
+            background-color: #EDF0F3 !important;
+            background-image: none !important;
+            border: 1px solid #D5DAE0 !important;
+            color: #46515C !important;
+            cursor: not-allowed;
+            opacity: 1 !important;
+            -webkit-text-fill-color: #46515C !important;
+        }
+
+        .sf-readonly-field:focus,
+        .sf-readonly-field:disabled:focus,
+        .sf-readonly-field[readonly]:focus,
+        .sf-readonly-field:hover,
+        .sf-readonly-field:disabled:hover,
+        .sf-readonly-field[readonly]:hover {
+            background-color: #EDF0F3 !important;
+            background-image: none !important;
+            border-color: #D5DAE0 !important;
+            box-shadow: none !important;
+            outline: none !important;
+        }
+
+        select.sf-readonly-field:disabled {
+            background-image: var(--bs-form-select-bg-img) !important;
         }
     </style>
 @endpush
@@ -338,6 +361,7 @@
         @endif
 
         <form method="POST" action="{{ route('student.applications.store') }}" enctype="multipart/form-data" class="row g-4"
+              id="applicationForm"
               data-address-requirement="{{ $program->address_requirement }}"
               data-campus-restricted="{{ $campusRestricted ? '1' : '0' }}"
               @if ($submissionLocked) onsubmit="return false;" @endif>
@@ -665,6 +689,26 @@
                             }
                         });
                     });
+
+                    /* ── Prevent duplicate submissions ───────────────────────────── */
+                    const applicationForm = document.getElementById('applicationForm');
+                    if (applicationForm && applicationForm.dataset.campusRestricted !== '1') {
+                        let isSubmitting = false;
+
+                        applicationForm.addEventListener('submit', function (event) {
+                            if (isSubmitting) {
+                                event.preventDefault();
+                                return;
+                            }
+
+                            isSubmitting = true;
+                            const submitButton = applicationForm.querySelector('button[type="submit"]');
+                            if (submitButton) {
+                                submitButton.disabled = true;
+                                submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Submitting...';
+                            }
+                        });
+                    }
                 })();
             </script>
         @endpush

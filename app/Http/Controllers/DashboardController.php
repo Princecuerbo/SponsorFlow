@@ -51,27 +51,10 @@ class DashboardController extends Controller
                     ->count()
                 : 0;
 
-            $activeGrant = $studentProfile
-                ? Application::query()
-                    ->with('sponsorshipProgram.sponsor')
-                    ->where('student_profile_id', $studentProfile->id)
-                    ->where('status', ApplicationStatus::Approved)
-                    ->whereHas('sponsorshipProgram', function ($query): void {
-                        $query->whereIn('status', [ProgramStatus::Open, ProgramStatus::Closed]);
-                    })
-                    ->latest('approved_at')
-                    ->first()
-                : null;
-
-            $activeSponsorships = $studentProfile
-                ? Application::query()
-                    ->where('student_profile_id', $studentProfile->id)
-                    ->whereIn('status', [
-                        ApplicationStatus::Approved,
-                        ApplicationStatus::Ongoing,
-                    ])
-                    ->count()
-                : 0;
+            // One authoritative read-only rule for the dashboard metric and alert.
+            // Multiple qualifying records are surfaced (count) rather than deleted.
+            $activeSponsorshipApplications = $studentProfile?->activeSponsorshipApplications() ?? collect();
+            $activeSponsorshipApplication = $activeSponsorshipApplications->first();
 
             return view('dashboard', [
                 'user' => $user,
@@ -79,14 +62,14 @@ class DashboardController extends Controller
                 'totalApplications' => $studentProfile
                     ? Application::query()->where('student_profile_id', $studentProfile->id)->count()
                     : 0,
-                'activeSponsorships' => $activeSponsorships,
+                'activeSponsorshipApplication' => $activeSponsorshipApplication,
+                'activeSponsorshipCount' => $activeSponsorshipApplications->count(),
                 'applications' => $applications,
                 'latestApplication' => $latestApplication,
                 'currentStatus' => $latestApplication?->status instanceof \BackedEnum
                     ? $latestApplication->status->value
                     : ($latestApplication?->status ? (string) $latestApplication->status : null),
                 'pendingApplicationsCount' => $pendingApplicationsCount,
-                'activeGrant' => $activeGrant,
             ]);
         }
 

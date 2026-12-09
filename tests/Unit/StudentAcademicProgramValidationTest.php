@@ -300,6 +300,13 @@ class StudentAcademicProgramValidationTest extends TestCase
 
                 return $program === null ? [] : [(object) $program];
             }
+            // The finalized-record probe runs before the profile update. An
+            // empty result means no SLE-FHE verification or finalized batch.
+            if (str_contains($sql, '`sle_fhe_verifications`')
+                || str_contains($sql, '`batch_candidates`')
+                || str_contains($sql, '`generated_batches`')) {
+                return [];
+            }
             $this->assertStringContainsString('`student_profiles`', $sql);
 
             return [(object) $profile->getAttributes()];

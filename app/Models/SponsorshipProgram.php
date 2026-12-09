@@ -145,7 +145,7 @@ class SponsorshipProgram extends Model
             : 0;
     }
 
-    public function hasActiveApplicationForStudent(int $studentProfileId): bool
+    public function blockingApplicationForStudent(int $studentProfileId): ?Application
     {
         return $this->applications()
             ->where('student_profile_id', $studentProfileId)
@@ -156,7 +156,13 @@ class SponsorshipProgram extends Model
                 ApplicationStatus::Ongoing,
                 ApplicationStatus::ResubmissionRequested,
             ])
-            ->exists();
+            ->latest()
+            ->first();
+    }
+
+    public function hasActiveApplicationForStudent(int $studentProfileId): bool
+    {
+        return $this->blockingApplicationForStudent($studentProfileId) !== null;
     }
 
     public function hasRejectedApplicationForStudent(int $studentProfileId): bool

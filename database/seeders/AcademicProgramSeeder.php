@@ -31,6 +31,8 @@ class AcademicProgramSeeder extends Seeder
             ['code' => 'BSEd-Math', 'name' => 'Bachelor of Secondary Education major in Mathematics', 'short_name' => 'Sec Ed-Math', 'is_board_program' => true, 'is_undergraduate' => true, 'is_active' => true],
             ['code' => 'BSEd-Sci', 'name' => 'Bachelor of Secondary Education major in Science', 'short_name' => 'Sec Ed-Sci', 'is_board_program' => true, 'is_undergraduate' => true, 'is_active' => true],
             ['code' => 'BSEd-Soc', 'name' => 'Bachelor of Secondary Education major in Social Studies', 'short_name' => 'Sec Ed-Soc', 'is_board_program' => true, 'is_undergraduate' => true, 'is_active' => true],
+            // External reference: BSED-FIL. Internal casing follows the BSEd-* convention.
+            ['code' => 'BSEd-Fil', 'name' => 'Bachelor of Secondary Education major in Filipino', 'short_name' => 'Sec Ed-Fil', 'is_board_program' => true, 'is_undergraduate' => true, 'is_active' => true],
 
             // College of Business & Management
             ['code' => 'BSBA-MM', 'name' => 'Bachelor of Science in Business Administration major in Marketing Management', 'short_name' => 'BSBA-MM', 'is_board_program' => false, 'is_undergraduate' => true, 'is_active' => true],

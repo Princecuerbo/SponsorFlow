@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\ApplicationStatus;
 use App\Enums\SleFheStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -135,27 +134,33 @@ class StudentProfile extends Model
         return SleFheStatus::Unverified->value;
     }
 
-    public function hasActiveSponsorship(): bool
+    /**
+     * All approved/ongoing applications that currently count as an active
+     * sponsorship under the same rule used by hasActiveSponsorship().
+     *
+     * The recorded pointer is preferred when valid; any additional qualifying
+     * applications are still returned so callers can surface the anomaly
+     * instead of silently discarding records.
+     *
+     * @return \Illuminate\Support\Collection<int, Application>
+     */
+    public function activeSponsorshipApplications(): \Illuminate\Support\Collection
     {
-        // Only count this student's approved/ongoing sponsorship if its program is active.
-        if ($this->active_sponsorship_id !== null) {
-            $activeApp = $this->activeSponsorship;
-            if (
-                $activeApp
-                && (int) $activeApp->student_profile_id === (int) $this->id
-                && $activeApp->isActiveSponsorship()
-                && $this->isProgramActive($activeApp->sponsorshipProgram)
-            ) {
-                return true;
-            }
+        $applications = collect();
+
+        $pointer = $this->activeSponsorship;
+        if (
+            $pointer !== null
+            && (int) $pointer->student_profile_id === (int) $this->id
+            && $pointer->isActiveSponsorship()
+            && $this->isProgramActive($pointer->sponsorshipProgram)
+        ) {
+            $applications->push($pointer);
         }
 
-        // Check for any approved/ongoing applications with active programs
-        return $this->applications()
-            ->whereIn('status', [
-                ApplicationStatus::Approved->value,
-                ApplicationStatus::Ongoing->value,
-            ])
+        $this->applications()
+            ->with('sponsorshipProgram')
+            ->approvedBeneficiaries()
             ->whereHas('sponsorshipProgram', function ($query) {
                 $query->where('status', '!=', 'Expired')
                     ->where(function ($q) {
@@ -163,7 +168,28 @@ class StudentProfile extends Model
                             ->orWhere('end_date', '>=', now()->toDateString());
                     });
             })
-            ->exists();
+            ->orderByDesc('approved_at')
+            ->orderByDesc('id')
+            ->get()
+            ->each(function (Application $application) use ($applications): void {
+                if (! $applications->contains(
+                    fn (Application $existing): bool => (int) $existing->id === (int) $application->id,
+                )) {
+                    $applications->push($application);
+                }
+            });
+
+        return $applications;
+    }
+
+    public function activeSponsorshipApplication(): ?Application
+    {
+        return $this->activeSponsorshipApplications()->first();
+    }
+
+    public function hasActiveSponsorship(): bool
+    {
+        return $this->activeSponsorshipApplications()->isNotEmpty();
     }
 
     /**

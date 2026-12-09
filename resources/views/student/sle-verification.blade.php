@@ -9,12 +9,37 @@
     <style>
         /* Scoped to SLE-FHE verification; no global Bootstrap overrides. */
         .sf-readonly-field:disabled,
-        .sf-readonly-field[disabled] {
-            background-color: #F8FAFC !important;
-            border-color: #CBD5E1 !important;
-            color: #334155 !important;
+        .sf-readonly-field[disabled],
+        .sf-readonly-field[readonly] {
+            background-color: #EDF0F3 !important;
+            background-image: none !important;
+            border: 1px solid #D5DAE0 !important;
+            color: #46515C !important;
             cursor: not-allowed !important;
-            opacity: 0.95 !important;
+            opacity: 1 !important;
+            -webkit-text-fill-color: #46515C !important;
+        }
+
+        .sf-readonly-field:disabled:focus,
+        .sf-readonly-field[disabled]:focus,
+        .sf-readonly-field[readonly]:focus {
+            background-color: #EDF0F3 !important;
+            background-image: none !important;
+            border-color: #D5DAE0 !important;
+            box-shadow: none !important;
+            outline: none !important;
+        }
+
+        .sf-readonly-field:disabled:hover,
+        .sf-readonly-field[readonly]:hover {
+            background-color: #EDF0F3 !important;
+            background-image: none !important;
+            border-color: #D5DAE0 !important;
+            box-shadow: none !important;
+        }
+
+        select.sf-readonly-field:disabled {
+            background-image: var(--bs-form-select-bg-img) !important;
         }
 
         .sf-sle-label {
@@ -135,7 +160,7 @@
                                 <span class="text-secondary text-uppercase fw-semibold d-block mb-1"
                                     style="font-size: 0.68rem; letter-spacing: 0.05em; color: #64748B;">First Name</span>
                                 <span class="fw-semibold text-dark" style="font-size: 0.875rem;">
-                                    {{ $profile?->first_name ?? '—' }}
+                                    {{ filled($profile?->first_name) ? $profile->first_name : 'Not recorded' }}
                                 </span>
                             </div>
                             <div class="col-6 col-md-3">
@@ -149,7 +174,7 @@
                                 <span class="text-secondary text-uppercase fw-semibold d-block mb-1"
                                     style="font-size: 0.68rem; letter-spacing: 0.05em; color: #64748B;">Last Name</span>
                                 <span class="fw-semibold text-dark" style="font-size: 0.875rem;">
-                                    {{ $profile?->last_name ?? '—' }}
+                                    {{ filled($profile?->last_name) ? $profile->last_name : 'Not recorded' }}
                                 </span>
                             </div>
                             <div class="col-6 col-md-3">
@@ -193,7 +218,7 @@
                                     @if (filled($profile?->campus))
                                         {{ $profile->campus }}
                                     @else
-                                        <span aria-label="Campus not recorded">—</span>
+                                        <span aria-label="Campus not recorded">Not assigned</span>
                                     @endif
                                 </span>
                             </div>

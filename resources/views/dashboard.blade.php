@@ -52,26 +52,6 @@
 
 @section('content')
     @php
-        $activeApplication = auth()
-            ->user()
-            ->studentProfile?->applications()
-            ->whereNotIn('status', [
-                \App\Enums\ApplicationStatus::Expired->value,
-                \App\Enums\ApplicationStatus::Rejected->value,
-            ])
-            ->with('documents')
-            ->latest()
-            ->first();
-        $timelineStatus = $activeApplication?->status?->value ?? $activeApplication?->status;
-        $isActiveApplication = $activeApplication !== null;
-        $isStep1Done = $isActiveApplication;
-        $isStep2Done = in_array(
-            $timelineStatus,
-            ['Verified', 'FASSG Verified', 'Sponsor Reviewed', 'Approved', 'Confirmed'],
-            true,
-        );
-        $isStep3Done = in_array($timelineStatus, ['Sponsor Reviewed', 'Approved', 'Confirmed'], true);
-        $isStep4Done = in_array($timelineStatus, ['Approved', 'Confirmed'], true);
         $sleFheStatus = $studentProfile?->sle_fhe_status ?? 'Unverified';
         $isVerified = $sleFheStatus === 'Verified';
         $isPending = $sleFheStatus === 'Pending Review';
@@ -101,10 +81,38 @@
                     color="slate" class="sf-dash-metric" />
             </div>
 
-            <!-- Active Sponsorships -->
+            <!-- Current Active Sponsorship -->
             <div class="col-12 col-md-4">
-                <x-metric-card title="Active Sponsorships" value="{{ $activeSponsorships ?? 0 }}" icon="bi-award"
-                    color="emerald" class="sf-dash-metric" />
+                <div class="sf-stat-card card border-0 shadow-sm h-100 sf-dash-metric">
+                    <div class="card-body p-4">
+                        <div class="d-flex align-items-start justify-content-between gap-3 mb-2">
+                            <span class="sf-eyebrow d-block">CURRENT ACTIVE SPONSORSHIP</span>
+                            <span class="sf-stat-icon" style="background-color: #EEF3F7; color: #173B57;">
+                                <i class="bi bi-award" aria-hidden="true"></i>
+                            </span>
+                        </div>
+                        @php
+                            $activeSponsorshipLabel = $activeSponsorshipApplication?->sponsorshipProgram?->program_name
+                                ?? 'No Active Sponsorship';
+                            if (($activeSponsorshipCount ?? 0) > 1) {
+                                $activeSponsorshipLabel .= ' (+' . (($activeSponsorshipCount ?? 1) - 1) . ' more)';
+                            }
+                        @endphp
+                        <div role="status" aria-label="Current active sponsorship: {{ $activeSponsorshipLabel }}">
+                            <h3 class="sf-heading mb-1"
+                                style="font-size: 1.05rem; line-height: 1.35; color: #0F2537; font-weight: 700; overflow-wrap: anywhere;">
+                                {{ $activeSponsorshipLabel }}
+                            </h3>
+                            <p class="text-secondary small mb-0" style="font-size: 0.775rem; line-height: 1.4;">
+                                @if ($activeSponsorshipApplication)
+                                    Your current university sponsorship grant.
+                                @else
+                                    You do not currently hold an active sponsorship grant.
+                                @endif
+                            </p>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- SLE-FHE Verification -->
@@ -131,7 +139,7 @@
         </div>
 
         {{-- Grant Awarded Alert --}}
-        @if ($activeGrant)
+        @if ($activeSponsorshipApplication)
             <div class="alert border-0 shadow-sm rounded-3 p-3 mb-4 d-flex align-items-center gap-3"
                 style="background-color: #ECFDF5; border: 1px solid #A7F3D0 !important;">
                 <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0"
@@ -140,7 +148,7 @@
                 </div>
                 <div>
                     <strong class="text-dark d-block">Grant Awarded</strong>
-                    <span class="text-secondary small">{{ $activeGrant->sponsorshipProgram?->program_name }}</span>
+                    <span class="text-secondary small">{{ $activeSponsorshipApplication->sponsorshipProgram?->program_name }}</span>
                 </div>
             </div>
         @endif
@@ -201,77 +209,6 @@
                 </div>
             </div>
         </div>
-
-        {{-- Application Status Timeline --}}
-        @if ($activeApplication)
-            <div class="card border-0 shadow-sm rounded-4 bg-white mb-4" style="border: 1px solid var(--sf-border-color, #E1E8EC) !important;">
-                <div class="card-header bg-white border-bottom px-4 py-3">
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="rounded-3 d-inline-flex align-items-center justify-content-center flex-shrink-0"
-                            style="width: 40px; height: 40px; background-color: #E8F0F6; color: #0F2942;">
-                            <i class="bi bi-clock-history fs-5" aria-hidden="true"></i>
-                        </span>
-                        <div>
-                            <h3 class="h6 sf-heading mb-0 fw-bold" style="color: #0F2942;">Application Status Timeline</h3>
-                            <p class="text-secondary small mb-0 mt-0.5" style="font-size: 0.775rem;">Current progress of your active sponsorship application</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="card-body px-4 py-4">
-                    @php
-                        $steps = [
-                            ['label' => 'Application Submitted', 'done' => $isStep1Done, 'status' => $isStep1Done ? optional($activeApplication->created_at)->format('M d, Y, h:i A') : 'Pending', 'icon' => 'bi-send'],
-                            ['label' => 'FASSG Application Review', 'done' => $isStep2Done, 'status' => $isStep2Done ? 'Completed' : ($isStep1Done ? 'Awaiting Review' : 'Pending'), 'icon' => 'bi-search'],
-                            ['label' => 'Sponsor Batch Decision', 'done' => $isStep3Done, 'status' => $isStep3Done ? 'Completed' : ($isStep2Done ? 'Awaiting Decision' : 'Pending'), 'icon' => 'bi-clipboard-check'],
-                            ['label' => 'Ongoing', 'done' => $isStep4Done, 'status' => $isStep4Done ? 'Approved & Confirmed' : 'Pending', 'icon' => 'bi-award'],
-                        ];
-                        $currentStepIndex = null;
-                        foreach ($steps as $idx => $s) {
-                            if (!$s['done']) {
-                                $currentStepIndex = $idx;
-                                break;
-                            }
-                        }
-                    @endphp
-                    <div class="sf-app-timeline">
-                        <div class="sf-app-timeline-track" aria-hidden="true"></div>
-                        @foreach ($steps as $i => $step)
-                            @php
-                                if ($step['done']) {
-                                    $stepState = 'completed';
-                                } elseif ($i === $currentStepIndex) {
-                                    $stepState = 'current';
-                                } else {
-                                    $stepState = 'upcoming';
-                                }
-                            @endphp
-                            <div class="sf-app-timeline-step">
-                                <div class="sf-app-timeline-circle is-{{ $stepState }}"
-                                    aria-label="Stage {{ $i + 1 }}: {{ $step['label'] }} ({{ ucfirst($stepState) }})">
-                                    <i class="bi {{ $stepState === 'completed' ? 'bi-check-lg' : $step['icon'] }}" aria-hidden="true"></i>
-                                </div>
-                                <p class="sf-app-timeline-label is-{{ $stepState }}">
-                                    {{ $step['label'] }}
-                                    @if ($step['label'] === 'Ongoing')
-                                        <span class="visually-hidden">Final Approval</span>
-                                    @endif
-                                </p>
-                                @if (
-                                    $step['label'] === 'Ongoing' &&
-                                        strtolower((string) ($activeApplication->status?->value ?? $activeApplication->status)) === 'approved')
-                                    <div class="sf-app-timeline-status fw-bold text-success">Approved &amp; Confirmed</div>
-                                    <small class="text-muted d-block" style="font-size: 0.72rem;">{{ $activeApplication->updated_at?->format('M d, Y, h:i A') ?? '—' }}</small>
-                                @else
-                                    <p class="sf-app-timeline-status {{ $stepState === 'completed' ? 'text-success fw-medium' : ($stepState === 'current' ? 'text-primary fw-medium' : 'text-muted') }}">
-                                        {{ $step['status'] }}
-                                    </p>
-                                @endif
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
-            </div>
-        @endif
 
         <!-- FASSG Announcements & Policy Section -->
         <div class="row">

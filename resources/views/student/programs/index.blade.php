@@ -99,6 +99,7 @@
         }
 
         .sf-program-card-btn {
+            min-height: 38px;
             height: 38px;
             border-radius: 8px !important;
             font-size: 0.875rem;
@@ -127,6 +128,10 @@
         .btn-sf-navy.sf-program-card-btn:focus-visible {
             outline: none;
             box-shadow: 0 0 0 3px rgba(15, 41, 66, 0.25) !important;
+        }
+
+        .sf-program-card .card-body {
+            padding: 1rem !important;
         }
     </style>
 @endpush

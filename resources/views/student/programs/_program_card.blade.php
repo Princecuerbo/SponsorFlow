@@ -26,10 +26,11 @@
     $deadline = $program->application_deadline;
     $isApplicationClosed = $program->isApplicationClosed();
     $hasActiveGrant = $hasActiveSponsorship ?? ($profile ? $profile->hasActiveSponsorship() : false);
+    $blockingApplication = $profile ? $program->blockingApplicationForStudent($profile->id) : null;
 @endphp
 
 <div class="col-12 col-md-6 col-lg-4">
-    <div class="card sf-card h-100">
+    <div class="card sf-card sf-program-card h-100">
         <div class="card-body p-4 d-flex flex-column min-w-0">
             <div class="d-flex justify-content-between align-items-start mb-2">
                 <span class="badge rounded-2 px-2 py-1 fw-medium"
@@ -45,7 +46,7 @@
                 <span>{{ $program->sponsor->company_organization_name }}</span>
             </div>
 
-            <ul class="list-unstyled small mb-3 flex-grow-1">
+            <ul class="list-unstyled small mb-2">
                 <li class="d-flex justify-content-between gap-3 py-1.5 border-bottom">
                     <span class="text-secondary">Available slots</span>
                     <span class="fw-semibold">{{ $program->available_slots }}</span>
@@ -112,11 +113,16 @@
                 @endif
             </ul>
 
-            <div class="mt-auto pt-3">
-                @if ($profile && $program->hasActiveApplicationForStudent($profile->id))
-                    <button type="button" class="btn btn-secondary sf-program-card-btn w-100" disabled>
-                        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Already Applied
-                    </button>
+            <div class="mt-auto pt-2">
+                @if ($blockingApplication)
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="small text-secondary fw-semibold">Application status</span>
+                        <x-student-application-status-badge :status="$blockingApplication->status" />
+                    </div>
+                    <a href="{{ route('student.applications.show', $blockingApplication) }}"
+                        class="btn btn-sf-navy sf-program-card-btn w-100 fw-semibold">
+                        <i class="bi bi-eye me-1" aria-hidden="true"></i>View Application
+                    </a>
                 @elseif ($profile && $program->hasRejectedApplicationForStudent($profile->id))
                     <button type="button" class="btn btn-outline-danger sf-program-card-btn w-100 fw-semibold" disabled
                         title="You cannot re-apply to this sponsorship program as your previous application was rejected.">
